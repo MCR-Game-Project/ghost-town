@@ -1271,7 +1271,7 @@ function welcomeMessage(data) {
   const town = typeof data?.town === "string" ? data.town.trim() : "";
   const state = typeof data?.state === "string" ? data.state.trim() : "";
   if (!town || !state) return "";
-  return `Welcome to a walk thru history of ${town}, ${state}. Walk down streets, flip thru time to see how things have changed, upload photos to add to the accuracy of this history.`;
+  return `Welcome to a walk thru history of ${town}, ${state}. Walk down streets, flip thru time to see how things have changed. Upload photos to add to the accuracy of this history.`;
 }
 
 function fadeWelcome(band) {
