@@ -10,12 +10,17 @@
 // Settings (environment variables, never put them in the repo):
 //   CF_ACCESS_CLIENT_ID      the service token's Client ID (ends in .access)
 //   CF_ACCESS_CLIENT_SECRET  the service token's Client Secret
-//   OURTOWN_URL              default https://bushnell.il.ustadt.com
+//   OURTOWN_URL              default https://ghost-town-cbu.pages.dev
+// If the two token variables are unset, the script reads
+// /workspace/secrets/ourtown-access-client-id.txt and
+// /workspace/secrets/ourtown-access-client-secret.txt.
 // Both pictures must be JPEGs of 250 KB or less. See docs/photo-upload-setup.md.
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { queueSettings } from "./queue-settings.mjs";
 
-const base = (process.env.OURTOWN_URL || "https://bushnell.il.ustadt.com").replace(/\/$/, "");
+const settings = queueSettings();
+const base = settings.url;
 const MAX = 250 * 1024;
 
 function fail(message) {
@@ -24,14 +29,14 @@ function fail(message) {
 }
 
 function headers(extra = {}) {
-  const id = process.env.CF_ACCESS_CLIENT_ID;
-  const secret = process.env.CF_ACCESS_CLIENT_SECRET;
+  const id = settings.clientId;
+  const secret = settings.clientSecret;
   const h = { ...extra };
   if (id && secret) {
     h["CF-Access-Client-Id"] = id;
     h["CF-Access-Client-Secret"] = secret;
   } else if (process.env.OURTOWN_DEV_SERVICE !== "1") {
-    fail("Set CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET (the Access service token).");
+    fail("Set CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET (the Access service token), or put them in /workspace/secrets/ourtown-access-client-id.txt and ourtown-access-client-secret.txt.");
   }
   if (process.env.OURTOWN_DEV_SERVICE === "1") h["x-dev-actor"] = "service"; // local wrangler test only
   return h;

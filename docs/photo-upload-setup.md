@@ -10,9 +10,11 @@ Cloudflare Pages Functions in `functions/` (shared code in `server/` and
   anonymous, email, building + year/era + note per photo, Turnstile bot check).
   Every photo is converted in the browser to a JPEG under 250 KB (about 1600
   pixels on the long side) before it is sent. The server accepts only those JPEGs.
-- `/admin/`: the submissions table (sort, filter, search, statuses, a detail
-  view with Approve, Approve with note and Deny). Works on a phone.
-- `/admin/renderings.html`: the rendering review. Approving a photo opens a
+- `https://ghost-town-cbu.pages.dev/admin/`: the submissions table (sort,
+  filter, search, statuses, a detail view with Approve, Approve with note and
+  Deny). Works on a phone. Use this pages.dev URL; the public custom domain
+  redirects `/admin` here so Access can sign you in.
+- `https://ghost-town-cbu.pages.dev/admin/renderings.html`: the rendering review. Approving a photo opens a
   request to draw the building from it. The queue script posts the before and
   after pictures, and the administrator accepts, rejects, or asks for an
   improvement. **Accepting records the decision only. It never deploys.**
@@ -68,10 +70,16 @@ Ask Mark first.
    Cloud OAuth client. Its redirect URI is
    `https://<team>.cloudflareaccess.com/cdn-cgi/access/callback`.
 3. Access > Applications > Add > **Self-hosted**. Name: **Our Town admin**.
-   - Public hostnames (paths):
-     - `bushnell.il.ustadt.com` path `admin`
+   - Public hostnames (paths). Add only the pages.dev hosts. The public walk is
+     at `bushnell.il.ustadt.com`, which is a **DNS-only** CNAME on purpose (a
+     two-level subdomain cannot use the free certificate when proxied), so
+     Access cannot wrap that host. Do not add it to this application.
      - `ghost-town-cbu.pages.dev` path `admin`
      - `*.ghost-town-cbu.pages.dev` path `admin` (covers preview and deploy aliases)
+     Open the admin at **https://ghost-town-cbu.pages.dev/admin/**. A Pages
+     Function sends any `/admin` request on another host (including the public
+     custom domain) there with a 302, keeping the path and query. Local
+     development (`localhost`, `127.0.0.1`) is not redirected.
    - Login methods: Google only. Session: 24 hours.
    - Policy **Admins**: Action Allow, Include > Emails = **mcr@steinjager.com**.
    - Copy the application's **AUD tag**.
@@ -83,8 +91,9 @@ Ask Mark first.
      everyone when the list is empty.
 
 The admin API checks the Access token itself: the signature, the AUD, the
-issuer, the expiry, and the email. Even if an Access path is missed, the data
-stays locked.
+issuer, the expiry, and the email (or the service-token Client ID). Even if an
+Access path is missed, or a request reached the custom domain before the
+redirect, the data stays locked.
 
 ### 4b. Service token for the rendering queue (free, part of Zero Trust Free)
 
@@ -104,11 +113,16 @@ No new Cloudflare product and no extra cost.
    ```
    export CF_ACCESS_CLIENT_ID=...        # ends in .access
    export CF_ACCESS_CLIENT_SECRET=...
-   export OURTOWN_URL=https://bushnell.il.ustadt.com   # the default
+   export OURTOWN_URL=https://ghost-town-cbu.pages.dev   # the default
    ```
+   If those two token variables are unset, the script reads
+   `/workspace/secrets/ourtown-access-client-id.txt` and
+   `/workspace/secrets/ourtown-access-client-secret.txt`. **Never commit those
+   files or print the secret.**
 5. When the token expires, Access starts refusing it. Create a new one (or
    Refresh in the dashboard), then update `SERVICE_TOKEN_IDS` and the two
-   variables. To revoke it at once, delete the token or remove the policy.
+   variables (or the secret files). To revoke it at once, delete the token or
+   remove the policy.
 
 What the service token may do: list rendering requests, download source
 photos and its own images, and post results. It **cannot** approve, deny,
@@ -155,6 +169,12 @@ API. The upload page would then say "not switched on yet". No `_worker.js` is
 created. Wrangler compiles `functions/` during the deploy.
 
 Bindings and variables only take effect on the next deploy after you add them.
+This project has no `wrangler.toml`. `wrangler pages deploy` does not need one
+when the D1 (`DB`) and KV (`PHOTOS_KV`) bindings, and the Access and Turnstile
+variables, are already set in the Pages project's dashboard. Adding a Wrangler
+config file later would become the source of truth and could overwrite those
+dashboard settings, so do not add one unless you mean to manage everything
+from the file.
 
 ## Town setup field: `startYear`
 
