@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { resolveStartYear } from "./start-year.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { buildTown } from "./town.js";
 import { ORIENT, platToEnu, worldToPlat } from "./orient.js";
@@ -951,12 +952,11 @@ function fillBusinesses(parent, items) {
   parent.appendChild(list);
 }
 
-function renderStats(data) {
+function renderStats(data, requested) {
   const root = document.getElementById("stats-content");
   root.replaceChildren();
   const years = data.years.map((entry) => entry.year);
-  const requested = Number(params.get("year"));
-  const startYear = years.includes(requested) ? requested : data.defaultYear;
+  const startYear = requested;
   const start = years.indexOf(startYear);
   const initial = start >= 0 ? start : 0;
 
@@ -1053,7 +1053,7 @@ function renderStats(data) {
   earlier.addEventListener("click", () => stepYear(-1));
   later.addEventListener("click", () => stepYear(1));
   // A year between stops, such as 1945, is already built. The figures stay on the nearest earlier stop.
-  if (Number.isFinite(requested) && !years.includes(requested)) {
+  if (!years.includes(requested)) {
     const nearest = years.reduce((found, year, index) => (year <= requested ? index : found), initial);
     const entry = data.years[nearest];
     const betweenPop = entry.populationLabel ? `${entry.populationLabel} (${entry.year})` : "";
@@ -1325,16 +1325,22 @@ function scheduleWelcome(message) {
   obs.observe(help, { attributes: true, attributeFilter: ["hidden"] });
 }
 
-async function loadStats() {
+async function fetchYears() {
   const response = await fetch(`${import.meta.env.BASE_URL}data/bushnell-years.json`);
   if (!response.ok) throw new Error("The town figures did not load.");
-  const data = await response.json();
+  return response.json();
+}
+
+async function loadStats(yearsPromise, openingYear) {
+  const data = await yearsPromise;
   scheduleWelcome(welcomeMessage(data));
-  renderStats(data);
+  renderStats(data, openingYear);
 }
 
 async function main() {
   bindStats();
+  const yearsPromise = fetchYears();
+  yearsPromise.catch(() => {});
   const files = [
     ["base", "bushnell-1880.json"],
     [1854, "bushnell-1854.json"],
@@ -1386,8 +1392,9 @@ async function main() {
   const quality = document.getElementById("quality");
   quality.value = shot ? "fine" : "street";
   quality.addEventListener("change", () => applyQuality(quality.value));
-  const openingYear = Number(params.get("year"));
-  const sliderYear = Number.isFinite(openingYear) ? openingYear : 1880;
+  // Open at ?year=, else the town's startYear (bushnell-years.json), else its earliest year. Never year 0.
+  const yearsData = await yearsPromise.catch(() => null);
+  const sliderYear = resolveStartYear(params.get("year"), yearsData);
   shownSliderYear = sliderYear;
   mountTown(builtTownYear(sliderYear), sliderYear);
 
@@ -1408,7 +1415,7 @@ async function main() {
   goToPlace(town.places[0]);
   document.getElementById("status").hidden = true;
   loadPhotoIndex();
-  loadStats().catch((error) => {
+  loadStats(yearsPromise, sliderYear).catch((error) => {
     const root = document.getElementById("stats-content");
     root.replaceChildren();
     addLine(root, "lead", error.message);

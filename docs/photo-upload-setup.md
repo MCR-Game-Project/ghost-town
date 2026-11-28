@@ -103,6 +103,22 @@ created. Wrangler compiles `functions/` during the deploy.
 
 Bindings and variables only take effect on the next deploy after you add them.
 
+## Town setup field: `startYear`
+
+The town's setup data, `public/data/bushnell-years.json`, now has a `startYear`
+field next to `town` and `state`. The administrator sets it to the year the walk
+opens at. For Bushnell it is **1854**, the first year.
+
+- A `?year=` in the address (four digits, inside the data's years) still wins.
+- Otherwise the walk opens at `startYear`.
+- If `startYear` is missing, or is not a year inside the data, it opens at the
+  earliest year in the data's `years` list.
+- It never opens at year 0.
+- The older `defaultYear` field is no longer read. It is left in the file
+  untouched.
+
+Test: `npm run test:start-year`.
+
 ## Costs at a glance
 
 | Item | Cost | Card needed? |

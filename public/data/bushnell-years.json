@@ -3,6 +3,7 @@
   "town": "Bushnell",
   "state": "Illinois",
   "defaultYear": 1880,
+  "startYear": 1854,
   "note": "The slider starts at 1854, the year the town was laid out, then uses the census years from 1860 through 2020. No 1854 or 1860 census count exists for Bushnell; those two years show estimated figures marked 'estimated', while 1870 through 2020 show U.S. decennial census figures. Firms from the 1885 history are listed under 1880, and January 1886 Sanborn labels are listed under 1890. Each line keeps its own source year.",
   "years": [
     {
