@@ -1,14 +1,16 @@
 // Shared code for the photo upload Pages Functions.
 // Bindings expected (see docs/photo-upload-setup.md):
 //   DB      D1 database (contributors, batches, submissions)
-//   PHOTOS  R2 bucket (photo files), or PHOTOS_KV, a Workers KV namespace, as a
-//           no-payment-method fallback (1 GB free; see the setup notes)
+//   PHOTOS_KV  Workers KV namespace (default, no payment method, 1 GB free)
+//   PHOTOS     optional R2 bucket if more space is needed later
 //   TURNSTILE_SITEKEY, TURNSTILE_SECRET   Cloudflare Turnstile keys
 //   ACCESS_TEAM_DOMAIN, ACCESS_AUD, ADMIN_EMAILS   Cloudflare Access check for /admin
 //   TOWN    town key, e.g. "bushnell-il" (optional, defaults to bushnell-il)
 
 export const START_BATCH = 10;
-export const MAX_BYTES = 15 * 1024 * 1024;
+export const TARGET_BYTES = 250 * 1024;
+export const MAX_ACCEPT_BYTES = 260 * 1024;
+export const MAX_BYTES = TARGET_BYTES;
 export const TERMS_VERSION = "draft-1";
 export const BATCH_UPLOAD_HOURS = 2;
 export const DENIED_KEEP_DAYS = 30;
@@ -60,20 +62,20 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS submissions_batch ON submissions (batch_id)`,
 ];
 
-// Photo storage: R2 if bound, otherwise Workers KV.
+// Photo storage: Workers KV by default; R2 if KV is not bound.
 export function photoStore(env) {
-  if (env.PHOTOS) {
-    return {
-      put: (key, bytes, mime) => env.PHOTOS.put(key, bytes, { httpMetadata: { contentType: mime } }),
-      get: async (key) => (await env.PHOTOS.get(key))?.body || null,
-      delete: (key) => env.PHOTOS.delete(key),
-    };
-  }
   if (env.PHOTOS_KV) {
     return {
       put: (key, bytes) => env.PHOTOS_KV.put(key, bytes),
       get: (key) => env.PHOTOS_KV.get(key, "stream"),
       delete: (key) => env.PHOTOS_KV.delete(key),
+    };
+  }
+  if (env.PHOTOS) {
+    return {
+      put: (key, bytes, mime) => env.PHOTOS.put(key, bytes, { httpMetadata: { contentType: mime } }),
+      get: async (key) => (await env.PHOTOS.get(key))?.body || null,
+      delete: (key) => env.PHOTOS.delete(key),
     };
   }
   return null;

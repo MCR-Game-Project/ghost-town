@@ -1,5 +1,5 @@
 import { loadBuildings } from "./building-list.js";
-import { photoKind, stripGps } from "./exif-strip.js";
+import { toUploadJpeg, TARGET_BYTES } from "./jpeg-resize.js";
 
 const base = import.meta.env.BASE_URL;
 const params = new URLSearchParams(location.search);
@@ -7,9 +7,10 @@ const $ = (id) => document.getElementById(id);
 const form = $("form");
 const list = $("photos");
 let buildings = [];
-let config = { maxBytes: 15 * 1024 * 1024, startBatch: 10, termsVersion: "" };
+let config = { maxBytes: TARGET_BYTES, startBatch: 10, termsVersion: "" };
 let turnstileToken = "";
-let chosen = []; // { file, row }
+let converting = false;
+let chosen = []; // { jpeg, row }
 
 function showError(message) {
   $("error").textContent = message;
@@ -43,19 +44,12 @@ function photoRow(file, index, defaults) {
   li.className = "photo";
   const thumb = document.createElement("div");
   thumb.className = "thumb";
-  if (/heic|heif/i.test(file.type) || /\.hei[cf]$/i.test(file.name)) {
-    thumb.textContent = "HEIC photo";
-  } else {
-    const img = document.createElement("img");
-    img.alt = "";
-    img.src = URL.createObjectURL(file);
-    thumb.append(img);
-  }
+  thumb.textContent = "Preparing…";
   const fields = document.createElement("div");
   fields.className = "fields";
   const name = document.createElement("p");
   name.className = "fname";
-  name.textContent = `${index + 1}. ${file.name} (${(file.size / 1048576).toFixed(1)} MB)`;
+  name.textContent = `${index + 1}. ${file.name} — shrinking to a 250 KB JPEG…`;
   const searchLabel = document.createElement("label");
   searchLabel.className = "field";
   searchLabel.textContent = "Building";
@@ -100,7 +94,17 @@ function photoRow(file, index, defaults) {
   return li;
 }
 
-function onFiles() {
+function setThumb(row, blob, label) {
+  const thumb = row.querySelector(".thumb");
+  thumb.replaceChildren();
+  const img = document.createElement("img");
+  img.alt = "";
+  img.src = URL.createObjectURL(blob);
+  thumb.append(img);
+  row.querySelector(".fname").textContent = label;
+}
+
+async function onFiles() {
   showError("");
   const files = [...$("files").files];
   const defaults = {
@@ -111,18 +115,28 @@ function onFiles() {
   list.replaceChildren();
   chosen = [];
   const skipped = [];
-  for (const file of files) {
-    if (file.size > config.maxBytes) {
-      skipped.push(`${file.name} is larger than 15 MB`);
-      continue;
-    }
-    const row = photoRow(file, chosen.length, defaults);
+  converting = true;
+  $("send").disabled = true;
+  for (const [i, file] of files.entries()) {
+    const row = photoRow(file, i, defaults);
     list.append(row);
-    chosen.push({ file, row });
+    try {
+      const result = await toUploadJpeg(file);
+      const kb = Math.max(1, Math.round(result.bytes / 1024));
+      setThumb(row, result.blob, `${i + 1}. ${file.name} — ${kb} KB JPEG, ${result.width}×${result.height}`);
+      chosen.push({ jpeg: result.blob, row });
+    } catch (error) {
+      row.querySelector(".thumb").textContent = "Could not use this photo";
+      row.querySelector(".fname").textContent = `${i + 1}. ${file.name} — ${error.message}`;
+      row.classList.add("failed");
+      skipped.push(`${file.name}: ${error.message}`);
+    }
   }
+  converting = false;
+  if (config.ready !== false) $("send").disabled = false;
   $("file-count").textContent = chosen.length
-    ? `${chosen.length} photo${chosen.length === 1 ? "" : "s"} chosen.${skipped.length ? ` Skipped: ${skipped.join("; ")}.` : ""}`
-    : skipped.join("; ");
+    ? `${chosen.length} photo${chosen.length === 1 ? "" : "s"} ready to send as JPEGs under 250 KB.${skipped.length ? ` ${skipped.join(" ")}` : ""}`
+    : (skipped.join(" ") || "No photos could be prepared.");
 }
 
 function addProgress(text) {
@@ -142,6 +156,7 @@ async function api(path, options) {
 async function send(event) {
   event.preventDefault();
   showError("");
+  if (converting) return showError("Please wait until the photos have been shrunk to JPEG.");
   if (!chosen.length) return showError("Please choose at least one photo.");
   for (const [i, item] of chosen.entries()) {
     const building = item.row.querySelector("select.building").value;
@@ -178,13 +193,6 @@ async function send(event) {
     let sent = 0;
     for (const [i, item] of chosen.entries()) {
       const line = addProgress(`Photo ${i + 1}: sending…`);
-      const bytes = new Uint8Array(await item.file.arrayBuffer());
-      const kind = photoKind(bytes);
-      if (!kind) {
-        line.textContent = `Photo ${i + 1}: skipped. Only JPEG, PNG, WebP and HEIC photos can be sent.`;
-        continue;
-      }
-      stripGps(bytes);
       const select = item.row.querySelector("select.building");
       const body = new FormData();
       body.append("key", batch.key);
@@ -192,7 +200,7 @@ async function send(event) {
       body.append("building_name", select.selectedOptions[0]?.textContent || select.value);
       body.append("year", item.row.querySelector("input.year").value.trim());
       body.append("note", item.row.querySelector("textarea.note").value.trim());
-      body.append("photo", new Blob([bytes], { type: kind.mime }), `photo.${kind.ext}`);
+      body.append("photo", item.jpeg, "photo.jpg");
       try {
         await api(`${base}api/batch/${batch.batchId}/photo`, { method: "POST", body });
         line.textContent = `Photo ${i + 1}: sent.`;

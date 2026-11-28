@@ -1,4 +1,4 @@
-import { handle, json, photoStore, START_BATCH, MAX_BYTES, TERMS_VERSION } from "../../server/lib.js";
+import { handle, json, photoStore, START_BATCH, MAX_BYTES, MAX_ACCEPT_BYTES, TERMS_VERSION } from "../../server/lib.js";
 
 export const onRequestGet = handle(async ({ env }) =>
   json({
@@ -6,6 +6,7 @@ export const onRequestGet = handle(async ({ env }) =>
     turnstileSiteKey: env.TURNSTILE_SITEKEY || "",
     startBatch: START_BATCH,
     maxBytes: MAX_BYTES,
+    acceptBytes: MAX_ACCEPT_BYTES,
     termsVersion: TERMS_VERSION,
   }),
 );

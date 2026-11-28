@@ -11,7 +11,7 @@
     "preview": "vite preview --host 0.0.0.0 --port 4179 --strictPort",
     "check": "node scripts/check-town.mjs",
     "compare": "node scripts/compare-facade.mjs",
-    "dev:uploads": "vite build --base=/ && npx wrangler pages dev dist --d1 DB --r2 PHOTOS --binding TURNSTILE_SITEKEY=1x00000000000000000000AA --binding TURNSTILE_SECRET=1x0000000000000000000000000000000AA --binding DEV_ADMIN_BYPASS=1 --persist-to .wrangler/state"
+    "dev:uploads": "vite build --base=/ && npx wrangler pages dev dist --d1 DB --kv PHOTOS_KV --binding TURNSTILE_SITEKEY=1x00000000000000000000AA --binding TURNSTILE_SECRET=1x0000000000000000000000000000000AA --binding DEV_ADMIN_BYPASS=1 --persist-to .wrangler/state"
   },
   "dependencies": {
     "three": "^0.170.0"

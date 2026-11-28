@@ -87,3 +87,5 @@ button:disabled, .file input:disabled + span { opacity: 0.5; cursor: default; }
   .thumb { width: 100%; height: 160px; }
   #send { width: 100%; }
 }
+
+.photo.failed .fname { color: #8b1a10; }

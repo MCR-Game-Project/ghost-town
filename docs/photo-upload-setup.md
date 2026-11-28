@@ -8,6 +8,8 @@ Cloudflare Pages Functions in `functions/` (shared code in `server/` and
 
 - `/contribute.html`: public upload form (terms checkbox, credit by name or
   anonymous, email, building + year/era + note per photo, Turnstile bot check).
+  Every photo is converted in the browser to a JPEG under 250 KB (about 1600
+  pixels on the long side) before it is sent. The server accepts only those JPEGs.
 - `/admin/`: review page (approve, approve with note, deny with reason).
 - The building card in the walk shows approved photos with "Photo donated by ...".
 - Only `/api/*` and `/admin/*` run code. Every other page stays a static file.
@@ -22,22 +24,25 @@ Cloudflare Pages Functions in `functions/` (shared code in `server/` and
   variable name **`DB`**, database `ghost-town-photos`. Add the same binding to
   Production and Preview.
 
-## 2. Photo storage: pick ONE
+## 2. Photo storage (KV by default)
 
-**A. R2 bucket (recommended, 10 GB free).** You have to turn on R2 first, and
-that needs a payment method on file, even if you stay in the free tier. Above
-the free tier, R2 costs $0.015 per GB-month, and egress is free. Ask Mark first.
+Photos are stored as JPEGs under 250 KB, so 1 GB holds about 4,000 photos.
+
+**A. Workers KV (default, no card needed).** 1 GB free, 1,000 writes a day.
+- Namespace: **ghost-town-photos**. Create it with `npx wrangler kv namespace create ghost-town-photos`.
+- Binding: **KV namespace**, variable name **`PHOTOS_KV`**.
+
+**B. R2 bucket (optional later, 10 GB free).** Only if you need more space than
+KV allows. Turning on R2 needs a payment method on file, even if you stay in
+the free tier. Above the free tier, R2 costs $0.015 per GB-month, and egress
+is free. Ask Mark first.
 - Bucket name: **ghost-town-photos** (Standard storage class, not Infrequent Access)
 - Create: `npx wrangler r2 bucket create ghost-town-photos`
 - Binding: **R2 bucket**, variable name **`PHOTOS`**, bucket `ghost-town-photos`.
 - Keep the bucket private. Do not turn on public access or an r2.dev URL.
   Photos are served only through `/api/image/<id>` after they are approved.
-
-**B. Workers KV (no card needed, 1 GB free, 1,000 writes a day).** Fine for the
-first few hundred photos.
-- Namespace: **ghost-town-photos**. Create it with `npx wrangler kv namespace create ghost-town-photos`.
-- Binding: **KV namespace**, variable name **`PHOTOS_KV`**.
-- If both are bound, the code uses R2 (`PHOTOS`).
+- If both are bound, the code uses KV (`PHOTOS_KV`). You can drop the KV
+  binding later if you move everything to R2.
 
 ## 3. Turnstile bot check (free, no card needed)
 
@@ -105,8 +110,8 @@ Bindings and variables only take effect on the next deploy after you add them.
 | Pages Functions (Workers free: 100,000 requests/day) | $0 | No |
 | D1 (5 GB, 5M reads/day, 100k writes/day free) | $0 | No |
 | Turnstile | $0 | No |
-| R2 (10 GB free, then $0.015/GB-month) | $0 at this size | **Yes, to turn it on** |
-| or Workers KV (1 GB free) | $0 | No |
+| Workers KV (1 GB free; default for photos) | $0 | No |
+| R2 (optional later; 10 GB free, then $0.015/GB-month) | $0 at this size | **Yes, to turn it on** |
 | Zero Trust Access (Free plan, 50 users) | $0 | **Yes, at first setup** |
 | Google OAuth client | $0 | No |
 
@@ -114,9 +119,10 @@ Bindings and variables only take effect on the next deploy after you add them.
 
 ```
 npx vite build --base=/
-npx wrangler pages dev dist --d1 DB --r2 PHOTOS \
+npx wrangler pages dev dist --d1 DB --kv PHOTOS_KV \
   --binding TURNSTILE_SITEKEY=1x00000000000000000000AA \
   --binding TURNSTILE_SECRET=1x0000000000000000000000000000000AA \
   --binding DEV_ADMIN_BYPASS=1 --persist-to .wrangler/state
 ```
-(Those are Cloudflare's public always-pass Turnstile test keys.)
+(Those are Cloudflare's public always-pass Turnstile test keys. To try R2
+instead, replace `--kv PHOTOS_KV` with `--r2 PHOTOS`.)

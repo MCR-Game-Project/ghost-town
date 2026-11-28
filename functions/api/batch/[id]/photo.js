@@ -1,15 +1,16 @@
 // Upload one photo into an open batch. Body: multipart form with
 // key, photo (file), building_id, building_name, year, note.
+// The photo must already be a JPEG of at most 250 KB (260 KB accepted).
 import {
   handle, json, HttpError, ensureSchema, cleanText, validBuildingId, randomId, sha256, now,
-  MAX_BYTES, BATCH_UPLOAD_HOURS, photoStore,
+  MAX_ACCEPT_BYTES, BATCH_UPLOAD_HOURS, photoStore,
 } from "../../../../server/lib.js";
 import { photoKind, stripGps } from "../../../../src/exif-strip.js";
 
 export const onRequestPost = handle(async ({ request, env, params }) => {
   await ensureSchema(env);
   const length = Number(request.headers.get("content-length") || 0);
-  if (length > MAX_BYTES + 64 * 1024) throw new HttpError(413, "That photo is larger than 15 MB.");
+  if (length > MAX_ACCEPT_BYTES + 64 * 1024) throw new HttpError(413, "That photo is larger than 250 KB.");
   const form = await request.formData();
   const batch = await env.DB.prepare("SELECT * FROM batches WHERE id = ?").bind(String(params.id)).first();
   if (!batch || batch.key_hash !== (await sha256(String(form.get("key") || "")))) {
@@ -29,10 +30,10 @@ export const onRequestPost = handle(async ({ request, env, params }) => {
 
   const file = form.get("photo");
   if (!file || typeof file === "string") throw new HttpError(400, "No photo arrived.");
-  if (file.size > MAX_BYTES) throw new HttpError(413, "That photo is larger than 15 MB.");
+  if (file.size > MAX_ACCEPT_BYTES) throw new HttpError(413, "That photo is larger than 250 KB.");
   const bytes = new Uint8Array(await file.arrayBuffer());
   const kind = photoKind(bytes);
-  if (!kind) throw new HttpError(415, "Only JPEG, PNG, WebP and HEIC photos can be uploaded.");
+  if (!kind || kind.ext !== "jpg") throw new HttpError(415, "Only JPEG photos can be uploaded.");
   const gpsRemoved = stripGps(bytes) ? 1 : 0;
 
   // Count this photo first so two uploads at once cannot exceed the batch.
@@ -42,11 +43,11 @@ export const onRequestPost = handle(async ({ request, env, params }) => {
   if (!claim.meta.changes) throw new HttpError(409, `This batch already has ${batch.planned} photos.`);
 
   const id = randomId();
-  const r2Key = `${batch.town}/${id}.${kind.ext}`;
-  await photoStore(env).put(r2Key, bytes, kind.mime);
+  const r2Key = `${batch.town}/${id}.jpg`;
+  await photoStore(env).put(r2Key, bytes, "image/jpeg");
   await env.DB.prepare(
     `INSERT INTO submissions (id, batch_id, town, building_id, building_name, year_text, note, r2_key, mime, bytes, gps_removed, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).bind(id, batch.id, batch.town, buildingId, buildingName, year || null, note || null, r2Key, kind.mime, bytes.length, gpsRemoved, now()).run();
-  return json({ id, gpsRemoved: Boolean(gpsRemoved) });
+  ).bind(id, batch.id, batch.town, buildingId, buildingName, year || null, note || null, r2Key, "image/jpeg", bytes.length, gpsRemoved, now()).run();
+  return json({ id, gpsRemoved: Boolean(gpsRemoved), bytes: bytes.length });
 });
