@@ -1188,10 +1188,70 @@ onCensusYear = (year) => {
   if (mode === "overview") setOverviewCaption();
 };
 
+function welcomeMessage(data) {
+  const town = typeof data?.town === "string" ? data.town.trim() : "";
+  const state = typeof data?.state === "string" ? data.state.trim() : "";
+  if (!town || !state) return "";
+  return `Welcome to a walk thru history of ${town}, ${state}. Walk down streets, flip thru time to see how things have changed, upload photos to add to the accuracy of this history.`;
+}
+
+function fadeWelcome(band) {
+  band.classList.add("welcome-out");
+  const done = () => {
+    band.hidden = true;
+  };
+  band.addEventListener("transitionend", done, { once: true });
+  setTimeout(done, 1500);
+}
+
+function playWelcome(message) {
+  const band = document.getElementById("welcome");
+  const text = document.getElementById("welcome-text");
+  if (!band || !text || !message || band.dataset.started) return;
+  // Documentary shots stay clean unless the URL asks for the ticker.
+  if (params.get("shot") && params.get("welcome") !== "1") return;
+  band.dataset.started = "1";
+  text.textContent = message;
+  band.hidden = false;
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    band.classList.add("welcome-static");
+    setTimeout(() => fadeWelcome(band), 8000);
+    return;
+  }
+  const from = `${band.clientWidth}px`;
+  const distance = band.clientWidth + text.scrollWidth;
+  const seconds = Math.max(14, Math.min(28, distance / 120));
+  text.style.setProperty("--welcome-from", from);
+  text.style.setProperty("--welcome-duration", `${seconds}s`);
+  text.style.animation = "none";
+  text.getBoundingClientRect();
+  text.style.animation = "";
+  text.addEventListener("animationend", () => fadeWelcome(band), { once: true });
+}
+
+function scheduleWelcome(message) {
+  if (!message) return;
+  const help = document.getElementById("help");
+  const start = () => playWelcome(message);
+  if (!help || help.hidden) {
+    start();
+    return;
+  }
+  const obs = new MutationObserver(() => {
+    if (help.hidden) {
+      obs.disconnect();
+      start();
+    }
+  });
+  obs.observe(help, { attributes: true, attributeFilter: ["hidden"] });
+}
+
 async function loadStats() {
   const response = await fetch(`${import.meta.env.BASE_URL}data/bushnell-years.json`);
   if (!response.ok) throw new Error("The town figures did not load.");
-  renderStats(await response.json());
+  const data = await response.json();
+  scheduleWelcome(welcomeMessage(data));
+  renderStats(data);
 }
 
 async function main() {

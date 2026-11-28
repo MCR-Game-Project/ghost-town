@@ -714,4 +714,68 @@ body.clean #stats { display: none !important; }
 }
 
 body.clean #menu-btn,
-body.clean #year-dial { display: none !important; }
+body.clean #year-dial,
+body.clean #welcome { display: none !important; }
+
+/* Welcome ticker (preview/welcome): white text over a thin dark strip, no clicks. */
+#welcome {
+  position: absolute;
+  left: 0;
+  right: 210px; /* clear the desktop Go to / Picture tools */
+  top: 96px;
+  z-index: 4;
+  pointer-events: none;
+  overflow: hidden;
+  height: 36px;
+  background: rgba(20, 12, 8, 0.42);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+#welcome-text {
+  margin: 0;
+  padding: 0 1.5em;
+  width: max-content;
+  max-width: none;
+  color: #fff;
+  font-size: 16px;
+  line-height: 36px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 8px rgba(0, 0, 0, 0.55);
+  animation: welcome-scroll var(--welcome-duration, 18s) linear 2;
+}
+#welcome.welcome-static #welcome-text {
+  animation: none;
+  width: auto;
+  max-width: 100%;
+  padding: 0 16px;
+  white-space: normal;
+  line-height: 1.3;
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+#welcome.welcome-out {
+  opacity: 0;
+  transition: opacity 1.2s ease;
+}
+@keyframes welcome-scroll {
+  from { transform: translateX(var(--welcome-from, 100vw)); }
+  to { transform: translateX(-100%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #welcome-text { animation: none; }
+}
+
+@media (max-width: 700px), (pointer: coarse) and (max-height: 520px) {
+  #welcome {
+    right: 0;
+    top: auto;
+    bottom: 38%;
+    height: 32px;
+  }
+  #welcome-text {
+    font-size: 14px;
+    line-height: 32px;
+  }
+}
+
