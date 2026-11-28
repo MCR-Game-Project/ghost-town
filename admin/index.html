@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <title>Photo review · Our Town</title>
+    <link rel="stylesheet" href="/src/contribute.css" />
+    <link rel="stylesheet" href="/src/admin.css" />
+  </head>
+  <body>
+    <main class="page wide">
+      <header class="head">
+        <p class="eyebrow">Our Town · Administrator</p>
+        <h1>Photo review</h1>
+        <p id="who">Checking your sign-in…</p>
+        <p class="hint">Nothing is public until you approve it. A denial needs a short reason; denied photos are deleted after 30 days.
+          A batch that is mostly approved (at least 8 of 10) doubles that person's next batch size; a batch that is mostly denied puts it back to 10.</p>
+        <p><button id="refresh" type="button" class="ghost">Refresh</button> <a href="../">Back to the walk</a></p>
+      </header>
+      <p id="error" class="notice" role="alert" hidden></p>
+      <section class="box">
+        <h2>Waiting for review <span id="pending-count"></span></h2>
+        <ol id="pending" class="queue"></ol>
+      </section>
+      <section class="box">
+        <h2>Recent decisions</h2>
+        <ol id="recent" class="queue recent"></ol>
+      </section>
+    </main>
+    <script type="module" src="/src/admin.js"></script>
+  </body>
+</html>

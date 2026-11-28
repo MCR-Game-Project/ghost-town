@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Share a photo · Bushnell, Illinois</title>
+    <link rel="stylesheet" href="/src/contribute.css" />
+  </head>
+  <body>
+    <main class="page">
+      <header class="head">
+        <p class="eyebrow">Our Town · Bushnell, Illinois</p>
+        <h1>Share a photo of Bushnell</h1>
+        <p>
+          Old photos help us draw the town the way it really looked. Pick the building your photo shows,
+          add the year if you know it, and tell us anything you remember. Nothing goes on the site until an
+          administrator has looked at it.
+        </p>
+        <p><a href="./" id="back">&larr; Back to the walk</a></p>
+      </header>
+
+      <p id="not-ready" class="notice" hidden>
+        Photo uploads are not switched on for this site yet. Please check back soon.
+      </p>
+
+      <section id="status-view" class="box" hidden>
+        <h2>Your batch</h2>
+        <div id="status-list"></div>
+      </section>
+
+      <form id="form" class="box" novalidate>
+        <section>
+          <h2><span class="step">1</span> Your photos</h2>
+          <p class="hint">JPEG, PNG, WebP or HEIC, up to 15 MB each. Everyone starts with batches of up to
+            <b id="start-batch">10</b> photos. When most of a batch is approved, your next batch can be twice as big.
+            Location (GPS) data is removed from each photo before it is sent.</p>
+          <label class="file">
+            <input id="files" type="file" accept="image/*,.heic,.heif" multiple />
+            <span>Choose photos</span>
+          </label>
+          <p id="file-count" class="hint" aria-live="polite"></p>
+          <ol id="photos"></ol>
+        </section>
+
+        <section>
+          <h2><span class="step">2</span> Credit</h2>
+          <fieldset class="choices">
+            <legend class="sr">How should we credit you?</legend>
+            <label><input type="radio" name="credit" value="name" checked /> Credit me by name</label>
+            <label><input type="radio" name="credit" value="anonymous" /> Keep me anonymous</label>
+          </fieldset>
+          <label class="field" id="name-field">Your name as it should appear
+            <input id="credit-name" type="text" maxlength="80" autocomplete="name" placeholder="e.g. Mark Rauschert" />
+          </label>
+          <p class="credit-preview">Shown under each photo: <b id="credit-preview">Photo donated by …</b></p>
+        </section>
+
+        <section>
+          <h2><span class="step">3</span> Your email</h2>
+          <label class="field">Email (never shown on the site)
+            <input id="email" type="email" maxlength="200" autocomplete="email" inputmode="email" placeholder="you@example.com" />
+          </label>
+          <p class="hint">We use it only to keep track of your batch size and to reach you about your photos.</p>
+        </section>
+
+        <section>
+          <h2><span class="step">4</span> Contributor terms</h2>
+          <div id="terms" class="terms" tabindex="0">
+            <p class="draft">DRAFT: plain-language terms, not yet reviewed by a lawyer.</p>
+            <p>By submitting a photo, note, or event history ("Contribution") to Our Town (ustadt.com), you agree that:</p>
+            <ol>
+              <li><b>You have the right to share it.</b> You took the photo or own it, or you have permission from whoever does. You won't knowingly submit anything copied without permission.</li>
+              <li><b>You give us free use of it.</b> You grant Mark Rauschert and Our Town a free, permanent, worldwide, non-exclusive license to use, copy, edit, crop, display, publish, and share your Contribution in any form. That includes the website, apps, printed books, exhibits, and promotional material, and it includes the right to let the town's sponsoring group use it the same way. No payment or royalty is owed for this use.</li>
+              <li><b>You still own it.</b> You keep your copyright and can use your Contribution any way you like.</li>
+              <li><b>Credit.</b> If you choose to be credited, we'll show your name as you entered it, e.g. "Photo donated by Mark Rauschert". If you choose anonymous, we won't show your name. We'll try to keep credits accurate, but a missing or wrong credit doesn't end this license.</li>
+              <li><b>Review.</b> Every Contribution is checked for accuracy and reviewed before it is published. We can decline, edit, or remove any Contribution at any time.</li>
+              <li><b>Accuracy and respect.</b> To the best of your knowledge, your Contribution is accurate. It won't include private information about living people without their permission, and it won't include anything hateful or illegal.</li>
+              <li><b>Removal requests.</b> You can ask to have your Contribution taken off the website. We'll remove it, but copies already printed or published, such as books, can't be recalled.</li>
+              <li><b>Changes.</b> These terms may be updated. The terms you accepted when you submitted apply to that Contribution.</li>
+            </ol>
+          </div>
+          <label class="agree"><input id="agree" type="checkbox" /> I have read and agree to the Contributor Terms (draft).</label>
+        </section>
+
+        <section>
+          <h2><span class="step">5</span> Send</h2>
+          <div id="turnstile"></div>
+          <p id="error" class="error" role="alert" hidden></p>
+          <button id="send" type="submit">Send my photos for review</button>
+          <ol id="progress" class="progress" hidden></ol>
+        </section>
+      </form>
+
+      <section id="done" class="box" hidden>
+        <h2>Thank you!</h2>
+        <p id="done-text"></p>
+        <p>Keep this private link to see how your photos are doing:</p>
+        <p><a id="status-link" href="#"></a></p>
+        <p><a href="./">&larr; Back to the walk</a> · <a href="contribute.html">Send another batch later</a></p>
+      </section>
+    </main>
+    <script type="module" src="/src/contribute.js"></script>
+  </body>
+</html>

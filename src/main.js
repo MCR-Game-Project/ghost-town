@@ -683,6 +683,85 @@ function showBuilding() {
     .filter(Boolean)
     .join(" · ");
   document.getElementById("card-notes").textContent = building.notes || "";
+  showCardPhotos(building);
+}
+
+// Approved contributor photos on the building card, and "Share a photo" links that
+// carry the building in view and the year on the slider into the upload form.
+let photoIndex = null;
+let cardPhotoFor = null;
+const cardPhotoCache = new Map();
+
+function loadPhotoIndex() {
+  fetch(`${import.meta.env.BASE_URL}api/photos-index`)
+    .then((response) => (response.ok ? response.json() : { buildings: {} }))
+    .then((data) => { photoIndex = data.buildings || {}; cardPhotoFor = null; })
+    .catch(() => { photoIndex = {}; });
+}
+
+function shareLink(building) {
+  const query = new URLSearchParams();
+  if (building?.id) query.set("building", building.id);
+  if (Number.isFinite(shownSliderYear)) query.set("year", String(shownSliderYear));
+  return `${import.meta.env.BASE_URL}contribute.html?${query}`;
+}
+
+function renderCardPhotos(root, photos) {
+  root.replaceChildren();
+  for (const photo of photos.slice(0, 3)) {
+    const figure = document.createElement("figure");
+    const link = document.createElement("a");
+    link.href = `${import.meta.env.BASE_URL}${photo.url.replace(/^\//, "")}`;
+    link.target = "_blank";
+    link.rel = "noopener";
+    const img = document.createElement("img");
+    img.loading = "lazy";
+    img.alt = "Contributed photo";
+    img.src = link.href;
+    link.append(img);
+    const caption = document.createElement("figcaption");
+    const text = [photo.year, photo.note].filter(Boolean).join(". ");
+    caption.textContent = text.length > 140 ? `${text.slice(0, 137)}…` : text;
+    if (photo.reviewerNote) caption.append(` (Reviewer: ${photo.reviewerNote})`);
+    const credit = document.createElement("b");
+    credit.textContent = photo.credit;
+    caption.append(credit);
+    figure.append(link, caption);
+    root.append(figure);
+  }
+  if (photos.length > 3) {
+    const more = document.createElement("p");
+    more.className = "more";
+    more.textContent = `and ${photos.length - 3} more`;
+    root.append(more);
+  }
+  root.hidden = photos.length === 0;
+}
+
+function showCardPhotos(building) {
+  const key = `${building.id}|${shownSliderYear}`;
+  if (key === cardPhotoFor) return;
+  cardPhotoFor = key;
+  const href = shareLink(building);
+  document.getElementById("card-add").href = href;
+  document.getElementById("share-photo").href = href;
+  document.getElementById("drawer-share").href = href;
+  const root = document.getElementById("card-photos");
+  if (!photoIndex || !photoIndex[building.id]) {
+    root.hidden = true;
+    root.replaceChildren();
+    return;
+  }
+  const cached = cardPhotoCache.get(building.id);
+  if (cached) return renderCardPhotos(root, cached);
+  root.hidden = true;
+  fetch(`${import.meta.env.BASE_URL}api/building/${encodeURIComponent(building.id)}`)
+    .then((response) => (response.ok ? response.json() : { photos: [] }))
+    .then((data) => {
+      cardPhotoCache.set(building.id, data.photos || []);
+      if (cardPhotoFor === key) renderCardPhotos(root, data.photos || []);
+    })
+    .catch(() => {});
 }
 
 function frame() {
@@ -1328,6 +1407,7 @@ async function main() {
 
   goToPlace(town.places[0]);
   document.getElementById("status").hidden = true;
+  loadPhotoIndex();
   loadStats().catch((error) => {
     const root = document.getElementById("stats-content");
     root.replaceChildren();
