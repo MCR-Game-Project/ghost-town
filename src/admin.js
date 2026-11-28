@@ -1,5 +1,23 @@
 const base = import.meta.env.BASE_URL;
 const $ = (id) => document.getElementById(id);
+const PAGE = 50;
+const state = { status: "pending", q: "", sort: "created", dir: "desc", rendering: "", offset: 0, total: 0, rows: [], open: null };
+let firstLoad = true;
+let timer = 0;
+
+const SORT_LABEL = {
+  created: ["Newest first", "Oldest first"],
+  decided: ["Newest first", "Oldest first"],
+  size: ["Largest first", "Smallest first"],
+};
+const RENDER_WORDS = {
+  requested: "Waiting for pictures",
+  ready: "Ready to review",
+  accepted: "Accepted",
+  rejected: "Rejected",
+  cancelled: "Cancelled",
+};
+const STATUS_WORDS = { pending: "Waiting", approved: "Approved", denied: "Denied" };
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -7,125 +25,277 @@ function el(tag, className, text) {
   if (text !== undefined) node.textContent = text;
   return node;
 }
-
-function picture(item) {
-  const box = el("div", "pic");
-  if (item.mime === "image/heic") {
-    const link = el("a", "", "HEIC photo: open or download to view");
-    link.href = `${base}${item.imageUrl.replace(/^\//, "")}`;
-    link.target = "_blank";
-    box.append(link);
-  } else {
-    const img = el("img");
-    img.loading = "lazy";
-    img.alt = `Photo of ${item.building}`;
-    img.src = `${base}${item.imageUrl.replace(/^\//, "")}`;
-    const link = el("a");
-    link.href = img.src;
-    link.target = "_blank";
-    link.append(img);
-    box.append(link);
-  }
-  return box;
-}
-
-function details(item) {
-  const box = el("div", "info");
-  box.append(el("h3", "", item.building));
-  box.append(el("p", "", `Year or era: ${item.year || "not given"}`));
-  if (item.note) box.append(el("p", "", `Note: ${item.note}`));
-  box.append(el("p", "", item.credit));
-  box.append(
-    el(
-      "p",
-      "meta",
-      `From ${item.email} · batch limit now ${item.batchLimit} · ${(item.bytes / 1048576).toFixed(1)} MB · ` +
-        `${item.gpsRemoved ? "location data removed" : "no location data found"} · building id ${item.buildingId} · ` +
-        `sent ${new Date(item.createdAt).toLocaleString()}`,
-    ),
-  );
-  return box;
-}
-
-async function decide(item, action, note, row) {
-  for (const b of row.querySelectorAll("button")) b.disabled = true;
-  try {
-    const response = await fetch(`${base}admin/api/decide`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ id: item.id, action, note }),
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || "That did not save.");
-    if (data.settled) {
-      showError(`Batch finished: ${data.settled.approved} approved, ${data.settled.denied} denied. That person's batch size went from ${data.settled.before} to ${data.settled.after}.`);
-    }
-    await load();
-  } catch (error) {
-    showError(error.message);
-    for (const b of row.querySelectorAll("button")) b.disabled = false;
-  }
-}
-
-function pendingRow(item) {
-  const row = el("li", "item");
-  const info = details(item);
-  const note = el("textarea");
-  note.rows = 2;
-  note.maxLength = 500;
-  note.placeholder = "Note (shown with the photo if you approve with a note; required reason if you deny)";
-  const actions = el("div", "actions");
-  const approve = el("button", "ok", "Approve");
-  const approveNote = el("button", "ok", "Approve with note");
-  const deny = el("button", "", "Deny");
-  for (const b of [approve, approveNote, deny]) b.type = "button";
-  approve.addEventListener("click", () => decide(item, "approve", "", row));
-  approveNote.addEventListener("click", () => {
-    if (!note.value.trim()) return showError("Type the note first, then press Approve with note."), note.focus();
-    decide(item, "approve", note.value.trim(), row);
-  });
-  deny.addEventListener("click", () => {
-    if (!note.value.trim()) return showError("Type a short reason first, then press Deny."), note.focus();
-    decide(item, "deny", note.value.trim(), row);
-  });
-  actions.append(approve, approveNote, deny);
-  info.append(note, actions);
-  row.append(picture(item), info);
-  return row;
-}
-
-function recentRow(item) {
-  const row = el("li", "item");
-  const info = details(item);
-  const status = el("p", `status ${item.status}`, `${item.status === "approved" ? "Approved" : "Denied"} by ${item.decidedBy} · ${new Date(item.decidedAt).toLocaleString()}`);
-  info.prepend(status);
-  if (item.adminNote) info.append(el("p", "", `Reviewer note: ${item.adminNote}`));
-  row.append(picture(item), info);
-  return row;
-}
+const when = (iso) => (iso ? new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "");
+const kb = (bytes) => `${Math.max(1, Math.round(bytes / 1024))} KB`;
+const url = (path) => `${base}${path.replace(/^\//, "")}`;
 
 function showError(message) {
   $("error").textContent = message;
   $("error").hidden = !message;
+  if (message) window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+async function getJson(path, options) {
+  const response = await fetch(url(path), { cache: "no-store", ...options });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || "Something went wrong.");
+  return data;
+}
+
+function syncControls() {
+  for (const chip of document.querySelectorAll(".chip")) chip.setAttribute("aria-pressed", String(chip.dataset.status === state.status));
+  $("sort-select").value = state.sort;
+  const words = SORT_LABEL[state.sort] || ["A to Z", "Z to A"];
+  $("dir-btn").textContent = state.dir === "desc" ? words[0] : words[1];
+  for (const th of document.querySelectorAll("th[aria-sort]")) {
+    const key = th.querySelector("button").dataset.sort;
+    th.setAttribute("aria-sort", key === state.sort ? (state.dir === "asc" ? "ascending" : "descending") : "none");
+  }
+}
+
+function cell(label, content, className) {
+  const td = el("td", className);
+  td.dataset.label = label;
+  if (content instanceof Node) td.append(content);
+  else td.textContent = content ?? "";
+  return td;
+}
+
+function pill(text, kind) {
+  return el("span", `pill ${kind}`, text);
+}
+
+function renderRow(item) {
+  const tr = el("tr", "row");
+  tr.tabIndex = 0;
+  tr.setAttribute("role", "button");
+  tr.setAttribute("aria-label", `Open ${item.building}, ${STATUS_WORDS[item.status]}`);
+  if (state.open === item.id) tr.classList.add("selected");
+  const img = el("img");
+  img.loading = "lazy";
+  img.alt = "";
+  img.src = url(item.imageUrl);
+  const photo = cell("", img, "c-photo");
+  const from = el("span", "", item.email);
+  from.title = item.credit;
+  tr.append(
+    photo,
+    cell("Building", item.building, "c-building"),
+    cell("Year", item.year || "—"),
+    cell("From", from),
+    cell("Sent", when(item.createdAt)),
+    cell("Status", pill(STATUS_WORDS[item.status], item.status)),
+    cell("Size", kb(item.bytes)),
+    cell("Rendering", item.renderingStatus ? pill(RENDER_WORDS[item.renderingStatus], `r-${item.renderingStatus}`) : "—"),
+  );
+  const open = () => openDetail(item);
+  tr.addEventListener("click", open);
+  tr.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      open();
+    }
+  });
+  return tr;
+}
+
+function render(data) {
+  state.total = data.total;
+  state.rows = data.rows;
+  $("n-pending").textContent = data.tally.pending;
+  $("n-approved").textContent = data.tally.approved;
+  $("n-denied").textContent = data.tally.denied;
+  $("n-all").textContent = data.tally.pending + data.tally.approved + data.tally.denied;
+  $("rows").replaceChildren(...data.rows.map(renderRow));
+  $("empty").hidden = data.rows.length > 0;
+  $("table").hidden = data.rows.length === 0;
+  const from = data.total ? data.offset + 1 : 0;
+  $("range").textContent = data.total ? `Showing ${from}–${data.offset + data.rows.length} of ${data.total}` : "";
+  $("prev").disabled = data.offset <= 0;
+  $("next").disabled = data.offset + data.rows.length >= data.total;
+  syncControls();
 }
 
 async function load() {
-  const response = await fetch(`${base}admin/api/queue`, { cache: "no-store" });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    $("who").textContent = data.error || "You are not signed in as an administrator.";
-    return;
+  const query = new URLSearchParams({
+    status: state.status, q: state.q, sort: state.sort, dir: state.dir, rendering: state.rendering,
+    limit: String(PAGE), offset: String(state.offset),
+  });
+  try {
+    const data = await getJson(`admin/api/submissions?${query}`);
+    if (firstLoad) {
+      firstLoad = false;
+      $("who").textContent = "Signed in as an administrator.";
+      if (data.tally.pending === 0 && state.status === "pending") {
+        state.status = "all";
+        return load();
+      }
+    }
+    render(data);
+  } catch (error) {
+    $("who").textContent = error.message;
+    showError(error.message);
   }
-  $("who").textContent = `Signed in as ${data.you}.`;
-  $("pending-count").textContent = `(${data.pending.length})`;
-  $("pending").replaceChildren(...data.pending.map(pendingRow));
-  if (!data.pending.length) $("pending").append(el("li", "hint", "Nothing is waiting. All caught up."));
-  $("recent").replaceChildren(...data.recent.map(recentRow));
-  if (!data.recent.length) $("recent").append(el("li", "hint", "No decisions yet."));
 }
 
+function reload(resetPage = true) {
+  if (resetPage) state.offset = 0;
+  load();
+}
+
+// ---- Detail panel ----
+function fact(list, term, value) {
+  if (value === undefined || value === null || value === "") return;
+  list.append(el("dt", "", term), el("dd", "", value));
+}
+
+function openDetail(item) {
+  state.open = item.id;
+  $("detail-title").textContent = item.building;
+  $("detail-img").src = url(item.imageUrl);
+  $("detail-img").alt = `Photo of ${item.building}`;
+  $("detail-link").href = url(item.imageUrl);
+  const facts = $("detail-facts");
+  facts.replaceChildren();
+  fact(facts, "Status", `${STATUS_WORDS[item.status]}${item.decidedBy ? ` by ${item.decidedBy}, ${when(item.decidedAt)}` : ""}`);
+  fact(facts, "Year or era", item.year || "not given");
+  fact(facts, "Note from contributor", item.note || "none");
+  fact(facts, "Credit if approved", item.credit);
+  fact(facts, "From", `${item.email} (batch limit now ${item.batchLimit})`);
+  fact(facts, "Sent", when(item.createdAt));
+  fact(facts, "File", `${kb(item.bytes)} JPEG, ${item.gpsRemoved ? "location data removed" : "no location data found"}`);
+  fact(facts, "Building id", item.buildingId);
+  fact(facts, "Reviewer note", item.adminNote);
+  if (item.renderingId) fact(facts, "Rendering", RENDER_WORDS[item.renderingStatus]);
+  $("detail-note").value = "";
+  $("detail-error").hidden = true;
+  const warning = $("detail-warning");
+  warning.hidden = item.status === "pending";
+  warning.textContent = item.status === "pending" ? "" : `This photo is already ${STATUS_WORDS[item.status].toLowerCase()}. Deciding again changes it. A batch size that was already worked out is not recalculated.`;
+  $("act-approve").textContent = item.status === "approved" ? "Approve again" : "Approve";
+  $("detail").hidden = false;
+  $("scrim").hidden = false;
+  document.body.classList.add("detail-open");
+  $("detail").scrollTop = 0;
+  $("detail-close").focus();
+  for (const tr of document.querySelectorAll("#rows tr")) tr.classList.remove("selected");
+  const index = state.rows.findIndex((row) => row.id === item.id);
+  document.querySelectorAll("#rows tr")[index]?.classList.add("selected");
+  $("detail").dataset.id = item.id;
+}
+
+function closeDetail() {
+  state.open = null;
+  $("detail").hidden = true;
+  $("scrim").hidden = true;
+  document.body.classList.remove("detail-open");
+  for (const tr of document.querySelectorAll("#rows tr")) tr.classList.remove("selected");
+}
+
+async function decide(action, needNote) {
+  const id = $("detail").dataset.id;
+  const note = $("detail-note").value.trim();
+  const fail = (message) => {
+    $("detail-error").textContent = message;
+    $("detail-error").hidden = false;
+    $("detail-note").focus();
+  };
+  if (needNote && !note) return fail(action === "deny" ? "Type a short reason first, then press Deny." : "Type the note first, then press Approve with note.");
+  const buttons = [$("act-approve"), $("act-approve-note"), $("act-deny")];
+  for (const b of buttons) b.disabled = true;
+  try {
+    const result = await getJson("admin/api/decide", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id, action, note: action === "approve" && !needNote ? "" : note }),
+    });
+    closeDetail();
+    const parts = [action === "approve" ? "Approved." : "Denied."];
+    if (result.rendering?.status === "requested") parts.push("A rendering request was opened.");
+    if (result.settled) parts.push(`Batch finished: ${result.settled.approved} approved, ${result.settled.denied} denied. That person's batch size went from ${result.settled.before} to ${result.settled.after}.`);
+    showError("");
+    $("error").textContent = parts.join(" ");
+    $("error").hidden = false;
+    $("error").classList.add("good");
+    await load();
+    refreshBadge();
+  } catch (error) {
+    fail(error.message);
+  } finally {
+    for (const b of buttons) b.disabled = false;
+  }
+}
+
+async function refreshBadge() {
+  try {
+    const data = await getJson("admin/api/renderings?status=ready");
+    const n = data.tally.ready + data.tally.requested;
+    $("render-badge").textContent = n ? `(${data.tally.ready} to review, ${data.tally.requested} waiting)` : "";
+  } catch {
+    // The badge is only a convenience.
+  }
+}
+
+// ---- Wiring ----
+for (const chip of document.querySelectorAll(".chip")) {
+  chip.addEventListener("click", () => {
+    state.status = chip.dataset.status;
+    reload();
+  });
+}
+$("search").addEventListener("input", () => {
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    state.q = $("search").value.trim();
+    reload();
+  }, 250);
+});
+$("rendering-filter").addEventListener("change", () => {
+  state.rendering = $("rendering-filter").value;
+  reload();
+});
+$("sort-select").addEventListener("change", () => {
+  state.sort = $("sort-select").value;
+  state.dir = ["created", "decided", "size"].includes(state.sort) ? "desc" : "asc";
+  reload();
+});
+$("dir-btn").addEventListener("click", () => {
+  state.dir = state.dir === "asc" ? "desc" : "asc";
+  reload();
+});
+for (const button of document.querySelectorAll("th button[data-sort]")) {
+  button.addEventListener("click", () => {
+    const key = button.dataset.sort;
+    if (state.sort === key) state.dir = state.dir === "asc" ? "desc" : "asc";
+    else {
+      state.sort = key;
+      state.dir = ["created", "size"].includes(key) ? "desc" : "asc";
+    }
+    reload();
+  });
+}
 $("refresh").addEventListener("click", () => {
   showError("");
   load();
+  refreshBadge();
 });
-load().catch((error) => showError(error.message));
+$("prev").addEventListener("click", () => {
+  state.offset = Math.max(0, state.offset - PAGE);
+  load();
+});
+$("next").addEventListener("click", () => {
+  state.offset += PAGE;
+  load();
+});
+$("detail-close").addEventListener("click", closeDetail);
+$("scrim").addEventListener("click", closeDetail);
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !$("detail").hidden) closeDetail();
+});
+$("act-approve").addEventListener("click", () => decide("approve", false));
+$("act-approve-note").addEventListener("click", () => decide("approve", true));
+$("act-deny").addEventListener("click", () => decide("deny", true));
+
+syncControls();
+load();
+refreshBadge();

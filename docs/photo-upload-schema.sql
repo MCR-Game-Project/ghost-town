@@ -49,3 +49,41 @@ CREATE INDEX IF NOT EXISTS submissions_building ON submissions (town, building_i
 CREATE INDEX IF NOT EXISTS submissions_status ON submissions (status, created_at);
 
 CREATE INDEX IF NOT EXISTS submissions_batch ON submissions (batch_id);
+
+CREATE TABLE IF NOT EXISTS renderings (
+     id TEXT PRIMARY KEY,
+     submission_id TEXT NOT NULL,
+     town TEXT NOT NULL,
+     building_id TEXT NOT NULL,
+     status TEXT NOT NULL DEFAULT 'requested',
+     round INTEGER NOT NULL DEFAULT 1,
+     summary TEXT,
+     branch TEXT,
+     commit_sha TEXT,
+     before_key TEXT,
+     after_key TEXT,
+     before_bytes INTEGER,
+     after_bytes INTEGER,
+     posted_by TEXT,
+     posted_at TEXT,
+     decided_by TEXT,
+     decided_at TEXT,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL
+   );
+
+CREATE UNIQUE INDEX IF NOT EXISTS renderings_submission ON renderings (submission_id);
+
+CREATE INDEX IF NOT EXISTS renderings_status ON renderings (status, updated_at);
+
+CREATE TABLE IF NOT EXISTS rendering_notes (
+     id TEXT PRIMARY KEY,
+     rendering_id TEXT NOT NULL,
+     round INTEGER NOT NULL,
+     kind TEXT NOT NULL,
+     note TEXT,
+     by TEXT NOT NULL,
+     at TEXT NOT NULL
+   );
+
+CREATE INDEX IF NOT EXISTS rendering_notes_rendering ON rendering_notes (rendering_id, at);

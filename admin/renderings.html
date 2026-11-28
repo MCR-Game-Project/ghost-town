@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <title>Renderings · Our Town admin</title>
+    <link rel="stylesheet" href="/src/contribute.css" />
+    <link rel="stylesheet" href="/src/admin.css" />
+  </head>
+  <body>
+    <main class="page wide">
+      <header class="head">
+        <p class="eyebrow">Our Town · Administrator</p>
+        <h1>Renderings</h1>
+        <p id="who">Checking your sign-in…</p>
+        <nav class="tabs" aria-label="Admin pages">
+          <a href="./">Submissions</a>
+          <a href="renderings.html" aria-current="page">Renderings</a>
+          <a href="../">Back to the walk</a>
+        </nav>
+        <p class="hint">Approving a photo opens a request to redraw that building in 3D from the photo. When the before and after
+          pictures are posted, compare them with the photo and choose: Accept, Reject, or Ask for improvement (a note is required, and the
+          request reopens for another round). <b>Accepting does not put anything live.</b> Putting a change on the site is a separate step.</p>
+      </header>
+      <p id="error" class="notice" role="alert" hidden></p>
+      <section class="box">
+        <div class="filters" role="group" aria-label="Filter by status">
+          <button type="button" class="chip" data-status="ready">Ready to review <b id="n-ready">0</b></button>
+          <button type="button" class="chip" data-status="requested">Waiting for pictures <b id="n-requested">0</b></button>
+          <button type="button" class="chip" data-status="accepted">Accepted <b id="n-accepted">0</b></button>
+          <button type="button" class="chip" data-status="rejected">Rejected <b id="n-rejected">0</b></button>
+          <button type="button" class="chip" data-status="all">All</button>
+          <button id="refresh" type="button" class="chip">Refresh</button>
+        </div>
+        <ol id="items" class="queue"></ol>
+        <p id="empty" class="hint" hidden>Nothing here.</p>
+      </section>
+    </main>
+    <script type="module" src="/src/renderings.js"></script>
+  </body>
+</html>

@@ -1,7 +1,8 @@
 // Review queue: pending photos first, then the most recent decisions.
-import { handle, json, ensureSchema, purgeOldDenied, creditLine } from "../../../server/lib.js";
+import { handle, json, ensureSchema, purgeOldDenied, creditLine, requirePerson } from "../../../server/lib.js";
 
 export const onRequestGet = handle(async ({ env, data }) => {
+  const you = requirePerson(data);
   await ensureSchema(env);
   const purged = await purgeOldDenied(env);
   const select = `SELECT s.*, b.email, b.credit_name, b.allowed, b.planned, b.status AS batch_status,
@@ -30,5 +31,5 @@ export const onRequestGet = handle(async ({ env, data }) => {
     batchLimit: row.batch_size,
     imageUrl: `/admin/api/image/${row.id}`,
   });
-  return json({ you: data.adminEmail, purged, pending: pending.results.map(shape), recent: recent.results.map(shape) });
+  return json({ you, purged, pending: pending.results.map(shape), recent: recent.results.map(shape) });
 });

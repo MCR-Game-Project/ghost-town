@@ -1,3 +1,5 @@
+import { stripGps } from "../src/exif-strip.js";
+
 // Shared code for the photo upload Pages Functions.
 // Bindings expected (see docs/photo-upload-setup.md):
 //   DB      D1 database (contributors, batches, submissions)
@@ -5,6 +7,7 @@
 //   PHOTOS     optional R2 bucket if more space is needed later
 //   TURNSTILE_SITEKEY, TURNSTILE_SECRET   Cloudflare Turnstile keys
 //   ACCESS_TEAM_DOMAIN, ACCESS_AUD, ADMIN_EMAILS   Cloudflare Access check for /admin
+//   SERVICE_TOKEN_IDS   Access service-token Client IDs allowed to use the rendering queue API
 //   TOWN    town key, e.g. "bushnell-il" (optional, defaults to bushnell-il)
 
 export const START_BATCH = 10;
@@ -14,6 +17,7 @@ export const MAX_BYTES = TARGET_BYTES;
 export const TERMS_VERSION = "draft-1";
 export const BATCH_UPLOAD_HOURS = 2;
 export const DENIED_KEEP_DAYS = 30;
+export const RENDERING_STATES = ["requested", "ready", "accepted", "rejected", "cancelled"];
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS contributors (
@@ -60,6 +64,39 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS submissions_building ON submissions (town, building_id, status)`,
   `CREATE INDEX IF NOT EXISTS submissions_status ON submissions (status, created_at)`,
   `CREATE INDEX IF NOT EXISTS submissions_batch ON submissions (batch_id)`,
+  `CREATE TABLE IF NOT EXISTS renderings (
+     id TEXT PRIMARY KEY,
+     submission_id TEXT NOT NULL,
+     town TEXT NOT NULL,
+     building_id TEXT NOT NULL,
+     status TEXT NOT NULL DEFAULT 'requested',
+     round INTEGER NOT NULL DEFAULT 1,
+     summary TEXT,
+     branch TEXT,
+     commit_sha TEXT,
+     before_key TEXT,
+     after_key TEXT,
+     before_bytes INTEGER,
+     after_bytes INTEGER,
+     posted_by TEXT,
+     posted_at TEXT,
+     decided_by TEXT,
+     decided_at TEXT,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL
+   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS renderings_submission ON renderings (submission_id)`,
+  `CREATE INDEX IF NOT EXISTS renderings_status ON renderings (status, updated_at)`,
+  `CREATE TABLE IF NOT EXISTS rendering_notes (
+     id TEXT PRIMARY KEY,
+     rendering_id TEXT NOT NULL,
+     round INTEGER NOT NULL,
+     kind TEXT NOT NULL,
+     note TEXT,
+     by TEXT NOT NULL,
+     at TEXT NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS rendering_notes_rendering ON rendering_notes (rendering_id, at)`,
 ];
 
 // Photo storage: Workers KV by default; R2 if KV is not bound.
@@ -229,13 +266,12 @@ function cookie(request, name) {
   return "";
 }
 
-export async function adminEmail(request, env) {
-  if (env.DEV_ADMIN_BYPASS === "1") return "local-test-admin@example.invalid";
-  const team = (env.ACCESS_TEAM_DOMAIN || "").replace(/^https?:\/\//, "").replace(/\/$/, "");
-  if (!team || !env.ACCESS_AUD) throw new HttpError(503, "The admin sign-in is not set up yet.");
-  const token = request.headers.get("cf-access-jwt-assertion") || cookie(request, "CF_Authorization");
-  if (!token) throw new HttpError(401, "Please sign in.");
-  const [head, body, sig] = token.split(".");
+const list = (text) => String(text || "").toLowerCase().split(/[\s,]+/).filter(Boolean);
+
+// Checks an Access token against the given signing keys: signature, audience,
+// issuer and expiry. Returns the claims. `keys` is the team's /cdn-cgi/access/certs list.
+export async function verifyAccessToken(token, { team, aud, keys }) {
+  const [head, body, sig] = String(token || "").split(".");
   if (!head || !body || !sig) throw new HttpError(401, "Please sign in again.");
   let header;
   let claims;
@@ -245,12 +281,7 @@ export async function adminEmail(request, env) {
   } catch {
     throw new HttpError(401, "Please sign in again.");
   }
-  if (Date.now() - certCache.at > 10 * 60e3 || !certCache.keys.some((k) => k.kid === header.kid)) {
-    const response = await fetch(`https://${team}/cdn-cgi/access/certs`);
-    const certs = await response.json().catch(() => ({}));
-    certCache = { at: Date.now(), keys: certs.keys || [] };
-  }
-  const jwk = certCache.keys.find((k) => k.kid === header.kid);
+  const jwk = keys.find((k) => k.kid === header.kid);
   if (!jwk || header.alg !== "RS256") throw new HttpError(401, "Please sign in again.");
   let ok = false;
   try {
@@ -260,12 +291,71 @@ export async function adminEmail(request, env) {
     ok = false;
   }
   if (!ok) throw new HttpError(401, "Please sign in again.");
-  const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-  if (!aud.includes(env.ACCESS_AUD)) throw new HttpError(403, "This sign-in is not for this site.");
+  const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+  if (!audiences.includes(aud)) throw new HttpError(403, "This sign-in is not for this site.");
   if (claims.iss !== `https://${team}`) throw new HttpError(403, "This sign-in is not for this site.");
   if (!claims.exp || claims.exp * 1000 < Date.now()) throw new HttpError(401, "Your sign-in expired. Please sign in again.");
+  return claims;
+}
+
+// Who is calling the admin API. Returns { kind: "person", email } for an allowed
+// administrator, or { kind: "service", id } for an allowed Access service token.
+// A service token can only use the rendering queue endpoints (see requirePerson).
+export async function adminIdentity(request, env) {
+  if (env.DEV_ADMIN_BYPASS === "1") {
+    if (request.headers.get("x-dev-actor") === "service") return { kind: "service", id: "local-test-service.access" };
+    return { kind: "person", email: "local-test-admin@example.invalid" };
+  }
+  const team = (env.ACCESS_TEAM_DOMAIN || "").replace(/^https?:\/\//, "").replace(/\/$/, "");
+  if (!team || !env.ACCESS_AUD) throw new HttpError(503, "The admin sign-in is not set up yet.");
+  const token = request.headers.get("cf-access-jwt-assertion") || cookie(request, "CF_Authorization");
+  if (!token) throw new HttpError(401, "Please sign in.");
+  let keys = certCache.keys;
+  let kid = "";
+  try {
+    kid = JSON.parse(new TextDecoder().decode(b64urlBytes(token.split(".")[0]))).kid;
+  } catch {
+    throw new HttpError(401, "Please sign in again.");
+  }
+  if (Date.now() - certCache.at > 10 * 60e3 || !keys.some((k) => k.kid === kid)) {
+    const response = await fetch(`https://${team}/cdn-cgi/access/certs`);
+    const certs = await response.json().catch(() => ({}));
+    certCache = { at: Date.now(), keys: certs.keys || [] };
+    keys = certCache.keys;
+  }
+  const claims = await verifyAccessToken(token, { team, aud: env.ACCESS_AUD, keys });
+  return identityFromClaims(claims, env);
+}
+
+export function identityFromClaims(claims, env) {
   const email = String(claims.email || "").toLowerCase();
-  const allowed = (env.ADMIN_EMAILS || "").toLowerCase().split(/[\s,]+/).filter(Boolean);
-  if (!email || !allowed.includes(email)) throw new HttpError(403, "This account is not an administrator.");
-  return email;
+  if (email) {
+    if (!list(env.ADMIN_EMAILS).includes(email)) throw new HttpError(403, "This account is not an administrator.");
+    return { kind: "person", email };
+  }
+  // Access service tokens carry no email. Their Client ID is in common_name.
+  const id = String(claims.common_name || "").toLowerCase();
+  if (id && list(env.SERVICE_TOKEN_IDS).includes(id)) return { kind: "service", id };
+  throw new HttpError(403, "This account is not an administrator.");
+}
+
+export function requirePerson(data) {
+  if (data.admin?.kind !== "person") throw new HttpError(403, "This needs a signed-in administrator, not a service token.");
+  return data.admin.email;
+}
+
+export function actorName(admin) {
+  return admin.kind === "person" ? admin.email : `service:${admin.id}`;
+}
+
+// A JPEG that arrived with a request: at most 260 KB, JPEG magic bytes, GPS blanked.
+export async function readJpegFile(file, label) {
+  if (!file || typeof file === "string") throw new HttpError(400, `The ${label} picture is missing.`);
+  if (file.size > MAX_ACCEPT_BYTES) throw new HttpError(413, `The ${label} picture is larger than 250 KB.`);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (!(bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff)) {
+    throw new HttpError(415, `The ${label} picture must be a JPEG.`);
+  }
+  stripGps(bytes);
+  return bytes;
 }

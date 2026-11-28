@@ -10,7 +10,12 @@ Cloudflare Pages Functions in `functions/` (shared code in `server/` and
   anonymous, email, building + year/era + note per photo, Turnstile bot check).
   Every photo is converted in the browser to a JPEG under 250 KB (about 1600
   pixels on the long side) before it is sent. The server accepts only those JPEGs.
-- `/admin/`: review page (approve, approve with note, deny with reason).
+- `/admin/`: the submissions table (sort, filter, search, statuses, a detail
+  view with Approve, Approve with note and Deny). Works on a phone.
+- `/admin/renderings.html`: the rendering review. Approving a photo opens a
+  request to draw the building from it. The queue script posts the before and
+  after pictures, and the administrator accepts, rejects, or asks for an
+  improvement. **Accepting records the decision only. It never deploys.**
 - The building card in the walk shows approved photos with "Photo donated by ...".
 - Only `/api/*` and `/admin/*` run code. Every other page stays a static file.
 
@@ -68,23 +73,71 @@ Ask Mark first.
      - `ghost-town-cbu.pages.dev` path `admin`
      - `*.ghost-town-cbu.pages.dev` path `admin` (covers preview and deploy aliases)
    - Login methods: Google only. Session: 24 hours.
-   - Policy **Admins**: Action Allow, Include > Emails = Mark's email (set later).
+   - Policy **Admins**: Action Allow, Include > Emails = **mcr@steinjager.com**.
    - Copy the application's **AUD tag**.
 4. Pages variables:
    - `ACCESS_TEAM_DOMAIN` = `<team>.cloudflareaccess.com`
    - `ACCESS_AUD` = the AUD tag
-   - `ADMIN_EMAILS` = the same email or emails as the policy, comma-separated.
-     The code checks this list too, and it refuses everyone when the list is empty.
+   - `ADMIN_EMAILS` = **`mcr@steinjager.com`** (the same email or emails as the
+     policy, comma-separated). The code checks this list too, and it refuses
+     everyone when the list is empty.
 
 The admin API checks the Access token itself: the signature, the AUD, the
 issuer, the expiry, and the email. Even if an Access path is missed, the data
 stays locked.
 
+### 4b. Service token for the rendering queue (free, part of Zero Trust Free)
+
+The queue script (`scripts/rendering-queue.mjs`) runs on a computer, not in a
+browser, so it signs in with an Access **service token** instead of Google.
+No new Cloudflare product and no extra cost.
+1. Zero Trust > Access > Service auth > **Create service token**. Name:
+   **Our Town rendering queue**. Pick a duration (a year, for example). Copy the
+   **Client ID** and **Client Secret** now. The secret is shown only once.
+2. Open the application **Our Town admin** > Policies > **Add a policy**. Name:
+   **Rendering queue**. Action: **Service Auth** (not Allow). Include >
+   Service Token = **Our Town rendering queue**. Save.
+3. Pages variable `SERVICE_TOKEN_IDS` = the **Client ID** (several IDs can be
+   separated with commas).
+4. Give the Client ID and Secret to whoever runs the queue as environment
+   variables. **Never commit them or paste them in a chat.**
+   ```
+   export CF_ACCESS_CLIENT_ID=...        # ends in .access
+   export CF_ACCESS_CLIENT_SECRET=...
+   export OURTOWN_URL=https://bushnell.il.ustadt.com   # the default
+   ```
+5. When the token expires, Access starts refusing it. Create a new one (or
+   Refresh in the dashboard), then update `SERVICE_TOKEN_IDS` and the two
+   variables. To revoke it at once, delete the token or remove the policy.
+
+What the service token may do: list rendering requests, download source
+photos and its own images, and post results. It **cannot** approve, deny,
+accept, reject, or open the submissions table. Those need a signed-in
+administrator. Any other service token is refused even if Access let it in.
+
+Queue commands (Node 18 or newer, from the repo root):
+```
+node scripts/rendering-queue.mjs list [--status requested|ready|accepted|rejected|cancelled]
+node scripts/rendering-queue.mjs show <id> [--out DIR]     # saves the source photo as DIR/source.jpg
+node scripts/rendering-queue.mjs post <id> --before before.jpg --after after.jpg \
+     --summary "What changed" --branch preview/some-branch --commit abc1234
+```
+Pictures must be JPEG and 250 KB or less. Posting marks the request **ready**.
+If the administrator asks for an improvement, the request becomes **requested**
+again with the note, and the next post replaces the pictures.
+
+How a request moves: approve a photo, the request is **requested**, the queue
+posts, it is **ready**, then **accepted** or **rejected** (final), or **Ask for
+improvement** (note required), then **requested** again as the next round.
+Denying a photo later cancels its open request, and approving it again reopens
+it. A photo whose building is "unknown" opens no request.
+
 ## 5. Other variables
 
 - `TOWN` (optional) = `bushnell-il`. This is the default.
 - **Never** set `DEV_ADMIN_BYPASS` or `DEV_SKIP_TURNSTILE` on Cloudflare. They
-  are for local testing only.
+  are for local testing only. (`DEV_ADMIN_BYPASS` also lets a test send
+  `x-dev-actor: service` to act as a service token.)
 
 ## 6. Deploying (important)
 
@@ -119,6 +172,25 @@ opens at. For Bushnell it is **1854**, the first year.
 
 Test: `npm run test:start-year`.
 
+## Database tables
+
+Created automatically. `docs/photo-upload-schema.sql` lists all of them:
+`contributors`, `batches`, `submissions` (uploads and decisions), and `renderings` and
+`rendering_notes` (one rendering request per approved photo, and its history).
+The before and after pictures are stored in the same KV namespace or bucket as the photos
+(keys `bushnell-il/render/...`). Renderings add no new Cloudflare resource.
+
+## Admin and queue API (all behind Access)
+
+| Path | Who |
+|---|---|
+| `GET /admin/api/submissions` (filter, search, sort, paging) | administrator |
+| `POST /admin/api/decide` | administrator |
+| `GET /admin/api/renderings`, `GET /admin/api/rendering/<id>` | administrator or service token |
+| `POST /admin/api/rendering/<id>/result` (multipart) | administrator or service token |
+| `POST /admin/api/rendering/<id>/review` (accept, reject, improve) | administrator |
+| `GET /admin/api/image/<id>`, `GET /admin/api/rendering/<id>/image/before\|after` | administrator or service token |
+
 ## Costs at a glance
 
 | Item | Cost | Card needed? |
@@ -128,7 +200,7 @@ Test: `npm run test:start-year`.
 | Turnstile | $0 | No |
 | Workers KV (1 GB free; default for photos) | $0 | No |
 | R2 (optional later; 10 GB free, then $0.015/GB-month) | $0 at this size | **Yes, to turn it on** |
-| Zero Trust Access (Free plan, 50 users) | $0 | **Yes, at first setup** |
+| Zero Trust Access (Free plan, 50 users), including the service token | $0 | **Yes, at first setup** |
 | Google OAuth client | $0 | No |
 
 ## Local test

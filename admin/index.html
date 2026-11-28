@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex" />
-    <title>Photo review · Our Town</title>
+    <title>Submissions · Our Town admin</title>
     <link rel="stylesheet" href="/src/contribute.css" />
     <link rel="stylesheet" href="/src/admin.css" />
   </head>
@@ -12,22 +12,97 @@
     <main class="page wide">
       <header class="head">
         <p class="eyebrow">Our Town · Administrator</p>
-        <h1>Photo review</h1>
+        <h1>Photo submissions</h1>
         <p id="who">Checking your sign-in…</p>
+        <nav class="tabs" aria-label="Admin pages">
+          <a href="./" aria-current="page">Submissions</a>
+          <a href="renderings.html">Renderings <span id="render-badge"></span></a>
+          <a href="../">Back to the walk</a>
+        </nav>
         <p class="hint">Nothing is public until you approve it. A denial needs a short reason; denied photos are deleted after 30 days.
-          A batch that is mostly approved (at least 8 of 10) doubles that person's next batch size; a batch that is mostly denied puts it back to 10.</p>
-        <p><button id="refresh" type="button" class="ghost">Refresh</button> <a href="../">Back to the walk</a></p>
+          Approving also opens a rendering request. A batch that is mostly approved (at least 8 of 10) doubles that person's next batch size;
+          a batch that is mostly denied puts it back to 10.</p>
       </header>
       <p id="error" class="notice" role="alert" hidden></p>
+
       <section class="box">
-        <h2>Waiting for review <span id="pending-count"></span></h2>
-        <ol id="pending" class="queue"></ol>
-      </section>
-      <section class="box">
-        <h2>Recent decisions</h2>
-        <ol id="recent" class="queue recent"></ol>
+        <div class="filters" role="group" aria-label="Filter by status">
+          <button type="button" class="chip" data-status="pending">Waiting <b id="n-pending">0</b></button>
+          <button type="button" class="chip" data-status="approved">Approved <b id="n-approved">0</b></button>
+          <button type="button" class="chip" data-status="denied">Denied <b id="n-denied">0</b></button>
+          <button type="button" class="chip" data-status="all">All <b id="n-all">0</b></button>
+        </div>
+        <div class="controls">
+          <label class="field grow">Search
+            <input id="search" type="search" placeholder="Building, year, note, email or name" maxlength="80" />
+          </label>
+          <label class="field">Rendering
+            <select id="rendering-filter">
+              <option value="">Any</option>
+              <option value="none">No request</option>
+              <option value="requested">Waiting for pictures</option>
+              <option value="ready">Ready to review</option>
+              <option value="accepted">Accepted</option>
+              <option value="rejected">Rejected</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+          </label>
+          <label class="field">Sort by
+            <select id="sort-select">
+              <option value="created">Date sent</option>
+              <option value="building">Building</option>
+              <option value="year">Year</option>
+              <option value="email">Contributor</option>
+              <option value="status">Status</option>
+              <option value="size">Size</option>
+              <option value="decided">Date decided</option>
+            </select>
+          </label>
+          <button id="dir-btn" type="button" class="ghost" aria-label="Reverse the sort order">Newest first</button>
+          <button id="refresh" type="button" class="ghost">Refresh</button>
+        </div>
+
+        <table id="table">
+          <thead>
+            <tr>
+              <th scope="col" class="c-photo"><span class="sr">Photo</span></th>
+              <th scope="col" aria-sort="none"><button type="button" data-sort="building">Building</button></th>
+              <th scope="col" aria-sort="none"><button type="button" data-sort="year">Year</button></th>
+              <th scope="col" aria-sort="none"><button type="button" data-sort="email">From</button></th>
+              <th scope="col" aria-sort="none"><button type="button" data-sort="created">Sent</button></th>
+              <th scope="col" aria-sort="none"><button type="button" data-sort="status">Status</button></th>
+              <th scope="col" aria-sort="none"><button type="button" data-sort="size">Size</button></th>
+              <th scope="col"><span>Rendering</span></th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <p id="empty" class="hint" hidden>No photos match.</p>
+        <div class="pager">
+          <button id="prev" type="button" class="ghost">&larr; Previous</button>
+          <span id="range" class="hint"></span>
+          <button id="next" type="button" class="ghost">Next &rarr;</button>
+        </div>
       </section>
     </main>
+
+    <div id="scrim" hidden></div>
+    <aside id="detail" role="dialog" aria-modal="true" aria-labelledby="detail-title" hidden>
+      <button id="detail-close" type="button" class="ghost close">Close</button>
+      <h2 id="detail-title"></h2>
+      <a id="detail-link" target="_blank" rel="noopener" class="pic"><img id="detail-img" alt="" /></a>
+      <dl id="detail-facts"></dl>
+      <p id="detail-warning" class="hint" hidden></p>
+      <label class="field">Note
+        <textarea id="detail-note" rows="3" maxlength="500" placeholder="Shown with the photo if you approve with a note. A short reason is required if you deny."></textarea>
+      </label>
+      <p id="detail-error" class="error" role="alert" hidden></p>
+      <div class="actions">
+        <button id="act-approve" type="button" class="ok">Approve</button>
+        <button id="act-approve-note" type="button" class="ok">Approve with note</button>
+        <button id="act-deny" type="button">Deny</button>
+      </div>
+    </aside>
     <script type="module" src="/src/admin.js"></script>
   </body>
 </html>
