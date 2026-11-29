@@ -15,6 +15,7 @@
     "test:start-year": "node scripts/test-start-year.mjs",
     "test:access": "node scripts/test-access.mjs",
     "test:admin-host": "node scripts/test-admin-host.mjs",
+    "test:address-anon": "node scripts/test-address-anon.mjs",
     "rendering-queue": "node scripts/rendering-queue.mjs"
   },
   "dependencies": {

@@ -1,5 +1,5 @@
 // Upload one photo into an open batch. Body: multipart form with
-// key, photo (file), building_id, building_name, year, note.
+// key, photo (file), building_id, building_name, address, year, note.
 // The photo must already be a JPEG of at most 250 KB (260 KB accepted).
 import {
   handle, json, HttpError, ensureSchema, cleanText, validBuildingId, randomId, sha256, now,
@@ -27,6 +27,10 @@ export const onRequestPost = handle(async ({ request, env, params }) => {
   const note = cleanText(form.get("note"), 1500);
   if (buildingId === "unknown" && !note) throw new HttpError(400, "If you are not sure of the building, please describe where it was in the note.");
   const year = cleanText(form.get("year"), 40);
+  const address = cleanText(form.get("address") || form.get("street_address"), 120);
+  if (buildingId === "unknown" && !address) {
+    throw new HttpError(400, "Please enter the street address where this photo was taken, e.g. 123 E Main St.");
+  }
 
   const file = form.get("photo");
   if (!file || typeof file === "string") throw new HttpError(400, "No photo arrived.");
@@ -46,8 +50,8 @@ export const onRequestPost = handle(async ({ request, env, params }) => {
   const r2Key = `${batch.town}/${id}.jpg`;
   await photoStore(env).put(r2Key, bytes, "image/jpeg");
   await env.DB.prepare(
-    `INSERT INTO submissions (id, batch_id, town, building_id, building_name, year_text, note, r2_key, mime, bytes, gps_removed, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).bind(id, batch.id, batch.town, buildingId, buildingName, year || null, note || null, r2Key, "image/jpeg", bytes.length, gpsRemoved, now()).run();
-  return json({ id, gpsRemoved: Boolean(gpsRemoved), bytes: bytes.length });
+    `INSERT INTO submissions (id, batch_id, town, building_id, building_name, year_text, note, street_address, r2_key, mime, bytes, gps_removed, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).bind(id, batch.id, batch.town, buildingId, buildingName, year || null, note || null, address || null, r2Key, "image/jpeg", bytes.length, gpsRemoved, now()).run();
+  return json({ id, gpsRemoved: Boolean(gpsRemoved), bytes: bytes.length, address: address || "" });
 });

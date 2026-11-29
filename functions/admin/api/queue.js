@@ -17,6 +17,7 @@ export const onRequestGet = handle(async ({ env, data }) => {
     buildingId: row.building_id,
     building: row.building_name,
     year: row.year_text,
+    address: row.street_address || "",
     note: row.note,
     mime: row.mime,
     bytes: row.bytes,

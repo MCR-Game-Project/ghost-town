@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS submissions (
      building_name TEXT NOT NULL,
      year_text TEXT,
      note TEXT,
+     street_address TEXT,
      r2_key TEXT NOT NULL,
      mime TEXT NOT NULL,
      bytes INTEGER NOT NULL,
@@ -87,3 +88,12 @@ CREATE TABLE IF NOT EXISTS rendering_notes (
    );
 
 CREATE INDEX IF NOT EXISTS rendering_notes_rendering ON rendering_notes (rendering_id, at);
+
+-- Safe migration for databases that already exist (the live D1
+-- ghost-town-photos was created before street_address). CREATE TABLE IF NOT
+-- EXISTS does not add a column to an existing table. The server runs this
+-- automatically on first use after deploy if the column is missing, after
+-- checking PRAGMA table_info(submissions). Website Manager can also run it
+-- once in the dashboard (D1 > ghost-town-photos > Console) before or after
+-- deploy. It does not change existing rows; older photos keep a blank address.
+ALTER TABLE submissions ADD COLUMN street_address TEXT;

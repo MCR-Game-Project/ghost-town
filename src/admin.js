@@ -82,6 +82,7 @@ function renderRow(item) {
     photo,
     cell("Building", item.building, "c-building"),
     cell("Year", item.year || "—"),
+    cell("Address", item.address || "—"),
     cell("From", from),
     cell("Sent", when(item.createdAt)),
     cell("Status", pill(STATUS_WORDS[item.status], item.status)),
@@ -159,6 +160,7 @@ function openDetail(item) {
   facts.replaceChildren();
   fact(facts, "Status", `${STATUS_WORDS[item.status]}${item.decidedBy ? ` by ${item.decidedBy}, ${when(item.decidedAt)}` : ""}`);
   fact(facts, "Year or era", item.year || "not given");
+  fact(facts, "Street address", item.address || "not given");
   fact(facts, "Note from contributor", item.note || "none");
   fact(facts, "Credit if approved", item.credit);
   fact(facts, "From", `${item.email} (batch limit now ${item.batchLimit})`);

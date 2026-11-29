@@ -18,8 +18,9 @@ function apply(buildings, patch) {
   for (const update of patch.update || []) {
     const found = byId.get(update.id);
     if (found && update.name) found.name = update.name;
+    if (found && update.address) found.address = update.address;
   }
-  for (const b of patch.add || []) list.push({ id: b.id, name: b.name });
+  for (const b of patch.add || []) list.push({ id: b.id, name: b.name, address: b.address || "" });
   return list;
 }
 
@@ -48,15 +49,16 @@ export async function loadBuildings(base) {
   }
   const seen = new Map();
   for (const stop of STOPS) {
-    let list = source.buildings.map((b) => ({ id: b.id, name: b.name }));
+    let list = source.buildings.map((b) => ({ id: b.id, name: b.name, address: b.address || "" }));
     if (stop < 1880) list = apply(list, patches[stop]);
     else {
       list = apply(list, rural[1880]);
       for (const y of LATER) if (stop >= y) list = apply(list, patches[y]);
     }
     for (const b of list) {
-      const entry = seen.get(b.id) || { id: b.id, name: b.name, names: [], first: stop, last: stop };
+      const entry = seen.get(b.id) || { id: b.id, name: b.name, address: b.address || "", names: [], first: stop, last: stop };
       entry.name = b.name;
+      if (b.address) entry.address = b.address;
       const clean = String(b.name || "").replace(/\.$/, "");
       if (clean && !entry.names.includes(clean)) entry.names.push(clean);
       entry.last = stop;

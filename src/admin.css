@@ -70,7 +70,7 @@ body.detail-open { overflow: hidden; }
   td.c-building { grid-column: 2; min-width: 0; font-size: 16px; }
   td:not(.c-photo):not(.c-building)::before { content: attr(data-label) ": "; color: #4b3726; font-size: 12.5px; }
   td[data-label="Size"], td[data-label="Sent"] { display: none; }
-  td[data-label="Year"], td[data-label="From"], td[data-label="Status"], td[data-label="Rendering"] { grid-column: 2; }
+  td[data-label="Year"], td[data-label="Address"], td[data-label="From"], td[data-label="Status"], td[data-label="Rendering"] { grid-column: 2; }
   td[data-label="From"] { overflow-wrap: anywhere; }
   #detail { width: 100%; border-left: 0; }
   .actions button { flex: 1 1 100%; }

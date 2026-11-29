@@ -94,9 +94,10 @@ function itemRow(item) {
   const line = el("p", "meta");
   line.append(
     el("span", `pill r-${item.status}`, WORDS[item.status]),
-    ` Round ${item.round} · ${item.year ? `year ${item.year} · ` : ""}${item.credit} · opened ${when(item.createdAt)}`,
+    ` Round ${item.round} · ${item.address ? `${item.address} · ` : ""}${item.year ? `year ${item.year} · ` : ""}${item.credit} · opened ${when(item.createdAt)}`,
   );
   row.append(line);
+  if (item.address) row.append(el("p", "", `Street address: ${item.address}`));
   if (item.photoNote) row.append(el("p", "", `Contributor's note: ${item.photoNote}`));
   if (item.approvalNote) row.append(el("p", "", `Approval note: ${item.approvalNote}`));
 

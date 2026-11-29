@@ -4,7 +4,7 @@ import { handle, json, ensureSchema, creditLine, RENDERING_STATES } from "../../
 
 export async function renderingItems(env, whereSql, args, limit = 100) {
   const rows = await env.DB.prepare(
-    `SELECT r.*, s.building_name, s.year_text, s.note AS photo_note, s.admin_note AS approval_note, b.credit_name
+    `SELECT r.*, s.building_name, s.year_text, s.street_address, s.note AS photo_note, s.admin_note AS approval_note, b.credit_name
      FROM renderings r JOIN submissions s ON s.id = r.submission_id JOIN batches b ON b.id = s.batch_id
      ${whereSql} ORDER BY r.updated_at DESC LIMIT ?`,
   ).bind(...args, limit).all();
@@ -20,6 +20,7 @@ export async function renderingItems(env, whereSql, args, limit = 100) {
     buildingId: row.building_id,
     building: row.building_name,
     year: row.year_text,
+    address: row.street_address || "",
     photoNote: row.photo_note,
     approvalNote: row.approval_note,
     credit: creditLine(row.credit_name),

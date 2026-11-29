@@ -7,7 +7,7 @@ Cloudflare Pages Functions in `functions/` (shared code in `server/` and
 ## What it does
 
 - `/contribute.html`: public upload form (terms checkbox, credit by name or
-  anonymous, email, building + year/era + note per photo, Turnstile bot check).
+  anonymous, email, building + street address + year/era + note per photo, Turnstile bot check).
   Every photo is converted in the browser to a JPEG under 250 KB (about 1600
   pixels on the long side) before it is sent. The server accepts only those JPEGs.
 - `https://ghost-town-cbu.pages.dev/admin/`: the submissions table (sort,
@@ -199,6 +199,22 @@ Created automatically. `docs/photo-upload-schema.sql` lists all of them:
 `rendering_notes` (one rendering request per approved photo, and its history).
 The before and after pictures are stored in the same KV namespace or bucket as the photos
 (keys `bushnell-il/render/...`). Renderings add no new Cloudflare resource.
+
+### Adding a column to a live D1 database
+
+New installs get `street_address` from the `CREATE TABLE` in this schema. The
+live database already has a `submissions` table, so the server adds the column
+on first use after deploy if it is missing:
+
+```
+ALTER TABLE submissions ADD COLUMN street_address TEXT;
+```
+
+That statement is safe to run once by hand in the D1 console on
+**ghost-town-photos** before deploy if you want the column in place first. Do
+not run it a second time by hand after the server has already added the column
+(SQLite will say the column exists). Existing rows are left as they are; older
+photos have a blank address until someone fills it in on a new upload.
 
 ## Admin and queue API (all behind Access)
 

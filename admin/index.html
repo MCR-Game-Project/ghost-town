@@ -34,7 +34,7 @@
         </div>
         <div class="controls">
           <label class="field grow">Search
-            <input id="search" type="search" placeholder="Building, year, note, email or name" maxlength="80" />
+            <input id="search" type="search" placeholder="Building, year, address, note, email or name" maxlength="80" />
           </label>
           <label class="field">Rendering
             <select id="rendering-filter">
@@ -52,6 +52,7 @@
               <option value="created">Date sent</option>
               <option value="building">Building</option>
               <option value="year">Year</option>
+              <option value="address">Address</option>
               <option value="email">Contributor</option>
               <option value="status">Status</option>
               <option value="size">Size</option>
@@ -68,6 +69,7 @@
               <th scope="col" class="c-photo"><span class="sr">Photo</span></th>
               <th scope="col" aria-sort="none"><button type="button" data-sort="building">Building</button></th>
               <th scope="col" aria-sort="none"><button type="button" data-sort="year">Year</button></th>
+              <th scope="col" aria-sort="none"><button type="button" data-sort="address">Address</button></th>
               <th scope="col" aria-sort="none"><button type="button" data-sort="email">From</button></th>
               <th scope="col" aria-sort="none"><button type="button" data-sort="created">Sent</button></th>
               <th scope="col" aria-sort="none"><button type="button" data-sort="status">Status</button></th>

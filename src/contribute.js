@@ -7,6 +7,7 @@ const $ = (id) => document.getElementById(id);
 const form = $("form");
 const list = $("photos");
 let buildings = [];
+let place = { town: "Bushnell", state: "Illinois" };
 let config = { maxBytes: TARGET_BYTES, startBatch: 10, termsVersion: "" };
 let turnstileToken = "";
 let converting = false;
@@ -21,6 +22,9 @@ function showError(message) {
 function creditPreview() {
   const byName = form.credit.value === "name";
   $("name-field").hidden = !byName;
+  // Choosing "Keep me anonymous" is the whole choice. There is no confirm
+  // dialog or second checkbox. The name field is only for credit-by-name.
+  if (!byName) $("credit-name").value = "";
   const name = $("credit-name").value.trim();
   $("credit-preview").textContent = byName ? `Photo donated by ${name || "…"}` : "Photo donated anonymously";
 }
@@ -37,6 +41,24 @@ function fillSelect(select, filter, selected) {
     select.add(new Option(b.label, b.id));
   }
   select.value = selected || "";
+}
+
+function syncAddress(row) {
+  const select = row.querySelector("select.building");
+  const input = row.querySelector("input.address");
+  const need = row.querySelector(".addr-need");
+  if (!select || !input || !need) return;
+  const known = select.value && select.value !== "unknown";
+  const found = buildings.find((b) => b.id === select.value);
+  need.textContent = known ? "(optional if we already know the building)" : "(needed unless you pick a known building)";
+  input.setAttribute("aria-required", known ? "false" : "true");
+  if (found?.address && (input.value === "" || input.dataset.prefilled === "1")) {
+    input.value = found.address;
+    input.dataset.prefilled = "1";
+  } else if (!found?.address && input.dataset.prefilled === "1") {
+    input.value = "";
+    delete input.dataset.prefilled;
+  }
 }
 
 function photoRow(file, index, defaults) {
@@ -60,7 +82,10 @@ function photoRow(file, index, defaults) {
   select.className = "building";
   select.setAttribute("aria-label", "Building");
   fillSelect(select, "", defaults.building);
-  search.addEventListener("input", () => fillSelect(select, search.value, select.value));
+  search.addEventListener("input", () => {
+    fillSelect(select, search.value, select.value);
+    syncAddress(li);
+  });
   searchLabel.append(search, select);
   const yearLabel = document.createElement("label");
   yearLabel.className = "field";
@@ -72,6 +97,23 @@ function photoRow(file, index, defaults) {
   year.placeholder = "e.g. 1905, about 1910, 1920s";
   year.value = defaults.year || "";
   yearLabel.append(year);
+  const addressLabel = document.createElement("label");
+  addressLabel.className = "field";
+  addressLabel.append("Street address");
+  const addressNeed = document.createElement("span");
+  addressNeed.className = "addr-need";
+  addressLabel.append(" ", addressNeed);
+  const address = document.createElement("input");
+  address.type = "text";
+  address.maxLength = 120;
+  address.className = "address";
+  address.autocomplete = "street-address";
+  address.placeholder = "e.g. 123 E Main St";
+  address.setAttribute("aria-label", "Street address");
+  const addressHint = document.createElement("span");
+  addressHint.className = "hint";
+  addressHint.textContent = `Town: ${place.town}, ${place.state}. You only need the street address.`;
+  addressLabel.append(address, addressHint);
   const noteLabel = document.createElement("label");
   noteLabel.className = "field";
   noteLabel.textContent = "Note or description";
@@ -81,16 +123,22 @@ function photoRow(file, index, defaults) {
   note.className = "note";
   note.placeholder = "Who took it, what it shows, where it came from…";
   noteLabel.append(note);
-  fields.append(name, searchLabel, yearLabel, noteLabel);
+  fields.append(name, searchLabel, yearLabel, addressLabel, noteLabel);
   li.append(thumb, fields);
   select.addEventListener("change", () => {
+    syncAddress(li);
     // Fill the same building into later photos that have none yet.
     const rows = [...list.children];
     for (const other of rows.slice(rows.indexOf(li) + 1)) {
       const s = other.querySelector("select.building");
-      if (!s.value) fillSelect(s, "", select.value);
+      if (!s.value) {
+        fillSelect(s, "", select.value);
+        syncAddress(other);
+      }
     }
   });
+  address.addEventListener("input", () => { delete address.dataset.prefilled; });
+  syncAddress(li);
   return li;
 }
 
@@ -164,6 +212,10 @@ async function send(event) {
     if (building === "unknown" && !item.row.querySelector("textarea.note").value.trim()) {
       return showError(`Photo ${i + 1}: please describe where the building was in the note.`);
     }
+    const address = item.row.querySelector("input.address").value.trim();
+    if (building === "unknown" && !address) {
+      return showError(`Photo ${i + 1}: please enter the street address where the photo was taken, e.g. 123 E Main St.`);
+    }
   }
   if (form.credit.value === "name" && !$("credit-name").value.trim()) {
     return showError("Please enter your name as it should appear, or choose anonymous.");
@@ -199,6 +251,7 @@ async function send(event) {
       body.append("building_id", select.value);
       body.append("building_name", select.selectedOptions[0]?.textContent || select.value);
       body.append("year", item.row.querySelector("input.year").value.trim());
+      body.append("address", item.row.querySelector("input.address").value.trim());
       body.append("note", item.row.querySelector("textarea.note").value.trim());
       body.append("photo", item.jpeg, "photo.jpg");
       try {
@@ -239,7 +292,7 @@ async function showStatus(batchId, key) {
     const ul = document.createElement("ul");
     for (const photo of data.photos) {
       const li = document.createElement("li");
-      li.textContent = `${photo.building}${photo.year ? `, ${photo.year}` : ""}: ${words[photo.status] || photo.status}${photo.note ? `. Note: ${photo.note}` : ""}`;
+      li.textContent = `${photo.building}${photo.address ? `, ${photo.address}` : ""}${photo.year ? `, ${photo.year}` : ""}: ${words[photo.status] || photo.status}${photo.note ? `. Note: ${photo.note}` : ""}`;
       ul.append(li);
     }
     const limit = document.createElement("p");
@@ -284,6 +337,12 @@ async function main() {
   }
   if (config.turnstileSiteKey) loadTurnstile(config.turnstileSiteKey);
   buildings = await loadBuildings(base);
+  try {
+    const years = await (await fetch(`${base}data/bushnell-years.json`)).json();
+    if (years.town && years.state) place = { town: years.town, state: years.state };
+  } catch {
+    // Keep the Bushnell, Illinois default if the town file does not load.
+  }
   $("files").disabled = false;
 }
 

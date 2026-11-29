@@ -51,6 +51,7 @@ const SCHEMA = [
      building_name TEXT NOT NULL,
      year_text TEXT,
      note TEXT,
+     street_address TEXT,
      r2_key TEXT NOT NULL,
      mime TEXT NOT NULL,
      bytes INTEGER NOT NULL,
@@ -119,13 +120,31 @@ export function photoStore(env) {
 }
 
 let schemaReady = null;
+
+// Live D1 already has a submissions table without street_address. CREATE TABLE
+// IF NOT EXISTS will not add a column, so we add it when it is missing. Safe
+// to run more than once. The same statement is in docs/photo-upload-schema.sql.
+async function migrate(env) {
+  const info = await env.DB.prepare("PRAGMA table_info(submissions)").all();
+  const names = new Set((info.results || []).map((col) => col.name));
+  if (!names.has("street_address")) {
+    await env.DB.prepare("ALTER TABLE submissions ADD COLUMN street_address TEXT").run();
+  }
+}
+
+export function streetAddressOf(row) {
+  return (row && row.street_address) || "";
+}
+
 export function ensureSchema(env) {
   if (!env.DB) throw new HttpError(503, "Photo uploads are not set up yet (no database).");
   if (!schemaReady) {
-    schemaReady = env.DB.batch(SCHEMA.map((sql) => env.DB.prepare(sql))).catch((error) => {
-      schemaReady = null;
-      throw error;
-    });
+    schemaReady = env.DB.batch(SCHEMA.map((sql) => env.DB.prepare(sql)))
+      .then(() => migrate(env))
+      .catch((error) => {
+        schemaReady = null;
+        throw error;
+      });
   }
   return schemaReady;
 }

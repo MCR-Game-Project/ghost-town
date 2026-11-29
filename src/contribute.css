@@ -89,3 +89,6 @@ button:disabled, .file input:disabled + span { opacity: 0.5; cursor: default; }
 }
 
 .photo.failed .fname { color: #8b1a10; }
+
+.addr-need { font-weight: normal; color: #4b3726; }
+.field .hint { display: block; font-weight: normal; margin-top: 4px; }

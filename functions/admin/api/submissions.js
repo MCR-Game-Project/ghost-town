@@ -1,13 +1,14 @@
 // The submissions table: every photo with its status, sortable and filterable.
 // GET /admin/api/submissions?status=all|pending|approved|denied&q=text&building=id
 //   &rendering=none|requested|ready|accepted|rejected|cancelled
-//   &sort=created|building|year|email|status|size|decided&dir=asc|desc&limit=50&offset=0
+//   &sort=created|building|year|address|email|status|size|decided&dir=asc|desc&limit=50&offset=0
 import { handle, json, ensureSchema, purgeOldDenied, creditLine, requirePerson } from "../../../server/lib.js";
 
 const SORTS = {
   created: "s.created_at",
   building: "s.building_name COLLATE NOCASE",
   year: "s.year_text COLLATE NOCASE",
+  address: "s.street_address COLLATE NOCASE",
   email: "b.email",
   status: "s.status",
   size: "s.bytes",
@@ -32,9 +33,10 @@ export const onRequestGet = handle(async ({ request, env, data }) => {
     const like = `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
     where.push(
       `(s.building_name LIKE ? ESCAPE '\\' OR s.note LIKE ? ESCAPE '\\' OR s.year_text LIKE ? ESCAPE '\\'
+        OR IFNULL(s.street_address, '') LIKE ? ESCAPE '\\'
         OR b.email LIKE ? ESCAPE '\\' OR b.credit_name LIKE ? ESCAPE '\\' OR s.admin_note LIKE ? ESCAPE '\\')`,
     );
-    args.push(like, like, like, like, like, like);
+    args.push(like, like, like, like, like, like, like);
   }
   const building = (q.get("building") || "").slice(0, 80);
   if (building) {
@@ -74,6 +76,7 @@ export const onRequestGet = handle(async ({ request, env, data }) => {
       buildingId: row.building_id,
       building: row.building_name,
       year: row.year_text,
+      address: row.street_address || "",
       note: row.note,
       bytes: row.bytes,
       gpsRemoved: Boolean(row.gps_removed),
