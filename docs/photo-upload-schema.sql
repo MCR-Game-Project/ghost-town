@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS submissions (
      year_text TEXT,
      note TEXT,
      street_address TEXT,
+     view TEXT NOT NULL DEFAULT 'exterior',
      r2_key TEXT NOT NULL,
      mime TEXT NOT NULL,
      bytes INTEGER NOT NULL,
@@ -97,3 +98,12 @@ CREATE INDEX IF NOT EXISTS rendering_notes_rendering ON rendering_notes (renderi
 -- once in the dashboard (D1 > ghost-town-photos > Console) before or after
 -- deploy. It does not change existing rows; older photos keep a blank address.
 ALTER TABLE submissions ADD COLUMN street_address TEXT;
+
+-- Safe migration for databases that already exist (the live D1
+-- ghost-town-photos was created before the view column). The server runs this
+-- automatically on first use after deploy if the column is missing, after
+-- checking PRAGMA table_info(submissions). Website Manager can also run these
+-- once in the dashboard (D1 > ghost-town-photos > Console). Existing rows are
+-- set to exterior, which is the older meaning of a photo of the building.
+ALTER TABLE submissions ADD COLUMN view TEXT DEFAULT 'exterior';
+UPDATE submissions SET view = 'exterior' WHERE view IS NULL OR view = '';

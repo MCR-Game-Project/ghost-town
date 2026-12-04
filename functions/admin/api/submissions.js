@@ -1,14 +1,15 @@
 // The submissions table: every photo with its status, sortable and filterable.
 // GET /admin/api/submissions?status=all|pending|approved|denied&q=text&building=id
 //   &rendering=none|requested|ready|accepted|rejected|cancelled
-//   &sort=created|building|year|address|email|status|size|decided&dir=asc|desc&limit=50&offset=0
-import { handle, json, ensureSchema, purgeOldDenied, creditLine, requirePerson } from "../../../server/lib.js";
+//   &sort=created|building|year|address|view|email|status|size|decided&dir=asc|desc&limit=50&offset=0
+import { handle, json, ensureSchema, purgeOldDenied, creditLine, requirePerson, photoView } from "../../../server/lib.js";
 
 const SORTS = {
   created: "s.created_at",
   building: "s.building_name COLLATE NOCASE",
   year: "s.year_text COLLATE NOCASE",
   address: "s.street_address COLLATE NOCASE",
+  view: "s.view COLLATE NOCASE",
   email: "b.email",
   status: "s.status",
   size: "s.bytes",
@@ -42,6 +43,11 @@ export const onRequestGet = handle(async ({ request, env, data }) => {
   if (building) {
     where.push("s.building_id = ?");
     args.push(building);
+  }
+  const view = photoView(q.get("view"));
+  if (view) {
+    where.push("IFNULL(s.view, 'exterior') = ?");
+    args.push(view);
   }
   const rendering = q.get("rendering") || "";
   if (rendering === "none") where.push("r.id IS NULL");
@@ -77,6 +83,7 @@ export const onRequestGet = handle(async ({ request, env, data }) => {
       building: row.building_name,
       year: row.year_text,
       address: row.street_address || "",
+      view: photoView(row.view) || "exterior",
       note: row.note,
       bytes: row.bytes,
       gpsRemoved: Boolean(row.gps_removed),

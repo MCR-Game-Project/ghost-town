@@ -801,11 +801,13 @@ a.button-link.ghost { color: var(--ink); background: transparent; border-color: 
 #card-photos figcaption b { display: block; color: var(--brick); font-weight: normal; font-style: italic; }
 #card-photos .more { font-size: 12.5px; margin: 0; }
 #card-add { display: inline-block; margin-top: 8px; font-size: 13px; color: var(--brick); pointer-events: auto; }
+#card-albums { pointer-events: auto; }
 
 @media (max-width: 700px), (pointer: coarse) and (max-height: 520px) {
-  #card #card-photos, #card #card-add { display: none; }
+  #card #card-photos, #card #card-add, #card #card-albums { display: none; }
   #card.expanded #card-photos:not([hidden]) { display: grid; }
   #card.expanded #card-add { display: inline-block; padding: 4px 0; }
+  #card.expanded #card-albums:not([hidden]) { display: flex; }
   #card.expanded { max-height: 70vh; overflow-y: auto; }
   #tools #drawer-share { grid-column: 1 / -1; padding: 8px 10px; font-size: 14px; }
   #help .row .button-link { padding: 9px 12px; font-size: 15px; }

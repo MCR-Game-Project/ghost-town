@@ -23,6 +23,7 @@
         <p class="use" id="card-use"></p>
         <p id="card-notes"></p>
         <div id="card-photos" hidden></div>
+        <div id="card-albums" hidden></div>
         <a id="card-add" href="contribute.html" target="_blank" rel="noopener">Add a photo of this building</a>
       </aside>
 
@@ -125,6 +126,25 @@
 
       <p id="status">Opening the plat…</p>
     </div>
+
+      <div id="photo-viewer" hidden>
+        <div class="pv-sheet" role="dialog" aria-modal="true" aria-labelledby="pv-title">
+          <button type="button" id="pv-close" class="pv-close">Close</button>
+          <h2 id="pv-title">Photos</h2>
+          <p id="pv-building" class="pv-sub"></p>
+          <div id="pv-tabs" class="pv-tabs" hidden>
+            <button type="button" data-kind="interior" id="pv-tab-inside">Inside photos</button>
+            <button type="button" data-kind="exterior" id="pv-tab-outside">Outside photos</button>
+          </div>
+          <div id="pv-book" class="pv-book"></div>
+          <p id="pv-empty" hidden>There are no photos to show.</p>
+          <div id="pv-nav" class="pv-nav">
+            <button type="button" id="pv-prev">Newer</button>
+            <span id="pv-pos"></span>
+            <button type="button" id="pv-next">Turn the page</button>
+          </div>
+        </div>
+      </div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

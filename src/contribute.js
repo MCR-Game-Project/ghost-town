@@ -97,6 +97,29 @@ function photoRow(file, index, defaults) {
   year.placeholder = "e.g. 1905, about 1910, 1920s";
   year.value = defaults.year || "";
   yearLabel.append(year);
+  const yearHint = document.createElement("span");
+  yearHint.className = "hint year-hint";
+  yearHint.textContent = "For an inside photo, the year puts it in the scrapbook. If you do not know it, it will be kept under Year unknown.";
+  yearLabel.append(yearHint);
+  const viewField = document.createElement("fieldset");
+  viewField.className = "choices photo-view";
+  const viewLegend = document.createElement("legend");
+  viewLegend.textContent = "Where was this photo taken?";
+  const outside = document.createElement("label");
+  const outsideIn = document.createElement("input");
+  outsideIn.type = "radio";
+  outsideIn.name = `view-${index}`;
+  outsideIn.value = "exterior";
+  outsideIn.className = "view-outside";
+  outside.append(outsideIn, " Outside the building");
+  const inside = document.createElement("label");
+  const insideIn = document.createElement("input");
+  insideIn.type = "radio";
+  insideIn.name = `view-${index}`;
+  insideIn.value = "interior";
+  insideIn.className = "view-inside";
+  inside.append(insideIn, " Inside the building");
+  viewField.append(viewLegend, outside, inside);
   const addressLabel = document.createElement("label");
   addressLabel.className = "field";
   addressLabel.append("Street address");
@@ -123,7 +146,7 @@ function photoRow(file, index, defaults) {
   note.className = "note";
   note.placeholder = "Who took it, what it shows, where it came from…";
   noteLabel.append(note);
-  fields.append(name, searchLabel, yearLabel, addressLabel, noteLabel);
+  fields.append(name, searchLabel, yearLabel, viewField, addressLabel, noteLabel);
   li.append(thumb, fields);
   select.addEventListener("change", () => {
     syncAddress(li);
@@ -216,6 +239,9 @@ async function send(event) {
     if (building === "unknown" && !address) {
       return showError(`Photo ${i + 1}: please enter the street address where the photo was taken, e.g. 123 E Main St.`);
     }
+    if (!item.row.querySelector("input[type=radio][name^='view-']:checked")) {
+      return showError(`Photo ${i + 1}: please choose whether the photo was taken inside or outside the building.`);
+    }
   }
   if (form.credit.value === "name" && !$("credit-name").value.trim()) {
     return showError("Please enter your name as it should appear, or choose anonymous.");
@@ -252,6 +278,7 @@ async function send(event) {
       body.append("building_name", select.selectedOptions[0]?.textContent || select.value);
       body.append("year", item.row.querySelector("input.year").value.trim());
       body.append("address", item.row.querySelector("input.address").value.trim());
+      body.append("view", item.row.querySelector("input[type=radio][name^='view-']:checked")?.value || "");
       body.append("note", item.row.querySelector("textarea.note").value.trim());
       body.append("photo", item.jpeg, "photo.jpg");
       try {

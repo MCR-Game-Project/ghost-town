@@ -1,0 +1,71 @@
+/* Interior scrapbook and exterior photo flipper. */
+#photo-viewer {
+  position: fixed; inset: 0; z-index: 40;
+  display: grid; place-items: center;
+  background: rgba(42, 29, 19, 0.72);
+  padding: calc(12px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom));
+}
+#photo-viewer[hidden] { display: none !important; }
+.pv-sheet {
+  width: min(820px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  background: #f6eddc;
+  color: #24180f;
+  border: 1px solid #6d4b32;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  padding: 16px 18px 18px;
+  font-family: Georgia, "Iowan Old Style", Palatino, serif;
+}
+.pv-sheet h2 { margin: 0 28px 2px 0; font-size: 24px; }
+.pv-sub { margin: 0 0 10px; color: #4b3726; font-size: 14.5px; }
+.pv-close {
+  float: right;
+  padding: 6px 12px;
+  font: bold 15px Georgia, serif;
+  color: #7c342c; background: #fffdf8;
+  border: 1px solid #6d4b32; border-radius: 4px; cursor: pointer;
+}
+.pv-close:focus-visible, .pv-nav button:focus-visible, .pv-tabs button:focus-visible {
+  outline: 3px solid #e2b04a; outline-offset: 2px;
+}
+.pv-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.pv-tabs button, .pv-nav button, #card-albums button {
+  padding: 8px 14px;
+  font: bold 15px Georgia, serif;
+  color: #24180f; background: #fffdf8;
+  border: 1px solid #6d4b32; border-radius: 4px; cursor: pointer;
+}
+.pv-tabs button[aria-current="true"] { background: #7c342c; color: #fbf5ea; border-color: #4d1d17; }
+.pv-book {
+  background: #fffdf8;
+  border: 1px solid #6d4b32;
+  box-shadow: inset 8px 0 0 #e8d3b0, 0 1px 0 #efe5d0;
+  padding: 14px 16px 16px 22px;
+  min-height: 280px;
+  touch-action: pan-y;
+}
+.pv-book.flip { box-shadow: inset 8px 0 0 #e8d3b0, 0 1px 0 #efe5d0; }
+.pv-year { margin: 0 0 10px; font-size: 22px; }
+.pv-spread { display: grid; gap: 14px; }
+.pv-spread.two { grid-template-columns: 1fr 1fr; }
+.pv-item figure { margin: 0; }
+.pv-item img {
+  display: block; width: 100%; max-height: 52vh;
+  object-fit: contain; background: #d9c9b0; border: 1px solid #6d4b32;
+}
+.pv-item figcaption { margin-top: 8px; font-size: 15px; line-height: 1.4; }
+.pv-item .credit { display: block; margin-top: 4px; font-weight: bold; }
+.pv-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+.pv-nav #pv-pos { font-size: 14.5px; color: #4b3726; text-align: center; flex: 1; }
+.pv-nav button:disabled { opacity: 0.45; cursor: default; }
+#pv-empty { margin: 20px 0; font-size: 16px; }
+#card-albums { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+#card-albums button { background: #7c342c; color: #fbf5ea; border-color: #4d1d17; }
+@media (max-width: 640px) {
+  .pv-sheet { padding: 12px; }
+  .pv-sheet h2 { font-size: 20px; }
+  .pv-spread.two { grid-template-columns: 1fr; }
+  .pv-item img { max-height: 42vh; }
+  .pv-nav button { flex: 1 1 40%; }
+}

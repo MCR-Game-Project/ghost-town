@@ -1,7 +1,7 @@
 const base = import.meta.env.BASE_URL;
 const $ = (id) => document.getElementById(id);
 const PAGE = 50;
-const state = { status: "pending", q: "", sort: "created", dir: "desc", rendering: "", offset: 0, total: 0, rows: [], open: null };
+const state = { status: "pending", q: "", sort: "created", dir: "desc", rendering: "", view: "", offset: 0, total: 0, rows: [], open: null };
 let firstLoad = true;
 let timer = 0;
 
@@ -18,6 +18,7 @@ const RENDER_WORDS = {
   cancelled: "Cancelled",
 };
 const STATUS_WORDS = { pending: "Waiting", approved: "Approved", denied: "Denied" };
+const VIEW_WORDS = { exterior: "Outside", interior: "Inside" };
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -45,6 +46,7 @@ async function getJson(path, options) {
 function syncControls() {
   for (const chip of document.querySelectorAll(".chip")) chip.setAttribute("aria-pressed", String(chip.dataset.status === state.status));
   $("sort-select").value = state.sort;
+  if ($("view-filter")) $("view-filter").value = state.view;
   const words = SORT_LABEL[state.sort] || ["A to Z", "Z to A"];
   $("dir-btn").textContent = state.dir === "desc" ? words[0] : words[1];
   for (const th of document.querySelectorAll("th[aria-sort]")) {
@@ -83,6 +85,7 @@ function renderRow(item) {
     cell("Building", item.building, "c-building"),
     cell("Year", item.year || "—"),
     cell("Address", item.address || "—"),
+    cell("Inside or outside", pill(VIEW_WORDS[item.view] || "Outside", item.view === "interior" ? "r-requested" : "approved")),
     cell("From", from),
     cell("Sent", when(item.createdAt)),
     cell("Status", pill(STATUS_WORDS[item.status], item.status)),
@@ -119,7 +122,7 @@ function render(data) {
 
 async function load() {
   const query = new URLSearchParams({
-    status: state.status, q: state.q, sort: state.sort, dir: state.dir, rendering: state.rendering,
+    status: state.status, q: state.q, sort: state.sort, dir: state.dir, rendering: state.rendering, view: state.view,
     limit: String(PAGE), offset: String(state.offset),
   });
   try {
@@ -169,6 +172,8 @@ function openDetail(item) {
   fact(facts, "Building id", item.buildingId);
   fact(facts, "Reviewer note", item.adminNote);
   if (item.renderingId) fact(facts, "Rendering", RENDER_WORDS[item.renderingStatus]);
+  const view = item.view === "interior" ? "interior" : "exterior";
+  for (const input of document.querySelectorAll('#detail-view input[name="detail-view"]')) input.checked = input.value === view;
   $("detail-note").value = "";
   $("detail-error").hidden = true;
   const warning = $("detail-warning");
@@ -192,6 +197,33 @@ function closeDetail() {
   $("scrim").hidden = true;
   document.body.classList.remove("detail-open");
   for (const tr of document.querySelectorAll("#rows tr")) tr.classList.remove("selected");
+}
+
+
+async function saveView() {
+  const id = state.open;
+  if (!id) return;
+  const picked = document.querySelector('#detail-view input[name="detail-view"]:checked');
+  if (!picked) return failView("Choose inside or outside, then save.");
+  $("act-view").disabled = true;
+  try {
+    const result = await getJson("admin/api/edit", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id, view: picked.value }),
+    });
+    await load();
+    const item = state.rows.find((row) => row.id === id);
+    if (item) openDetail(item);
+  } catch (error) {
+    failView(error.message);
+  }
+  $("act-view").disabled = false;
+}
+
+function failView(message) {
+  $("detail-error").textContent = message;
+  $("detail-error").hidden = !message;
 }
 
 async function decide(action, needNote) {
@@ -256,6 +288,10 @@ $("rendering-filter").addEventListener("change", () => {
   state.rendering = $("rendering-filter").value;
   reload();
 });
+$("view-filter").addEventListener("change", () => {
+  state.view = $("view-filter").value;
+  reload();
+});
 $("sort-select").addEventListener("change", () => {
   state.sort = $("sort-select").value;
   state.dir = ["created", "decided", "size"].includes(state.sort) ? "desc" : "asc";
@@ -294,6 +330,7 @@ $("scrim").addEventListener("click", closeDetail);
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !$("detail").hidden) closeDetail();
 });
+$("act-view").addEventListener("click", () => saveView());
 $("act-approve").addEventListener("click", () => decide("approve", false));
 $("act-approve-note").addEventListener("click", () => decide("approve", true));
 $("act-deny").addEventListener("click", () => decide("deny", true));

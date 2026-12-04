@@ -5,6 +5,7 @@ import { buildTown } from "./town.js";
 import { ORIENT, platToEnu, worldToPlat } from "./orient.js";
 import { vehicleBand } from "./vehicles.js";
 import { peopleBand } from "./people.js";
+import { bindPhotoViewer, openBuildingPhotos } from "./photo-album.js";
 
 const params = new URLSearchParams(location.search);
 const shot = params.get("shot");
@@ -416,12 +417,29 @@ function goToPlace(place) {
 }
 
 let dragging = false;
+let photoTap = null;
 canvas.addEventListener("pointerdown", (event) => {
   if (event.pointerType === "mouse" && event.button !== 0) return;
   dragging = true;
+  photoTap = { x: event.clientX, y: event.clientY, moved: 0, id: event.pointerId };
 });
-window.addEventListener("pointerup", () => {
+window.addEventListener("pointermove", (event) => {
+  if (!photoTap || event.pointerId !== photoTap.id) return;
+  photoTap.moved = Math.max(
+    photoTap.moved,
+    Math.hypot(event.clientX - photoTap.x, event.clientY - photoTap.y),
+  );
+});
+window.addEventListener("pointerup", (event) => {
   dragging = false;
+  if (!photoTap || event.pointerId !== photoTap.id) return;
+  const tap = photoTap;
+  photoTap = null;
+  if (photoViewerOpen() || tap.moved > 8) return;
+  if (mode === "walk") openMarkerPhotos(event);
+});
+window.addEventListener("pointercancel", () => {
+  photoTap = null;
 });
 window.addEventListener("pointermove", (event) => {
   // Fingers are handled below by position, since phones do not all report movementX.
@@ -472,6 +490,7 @@ function exitKey(event) {
 }
 
 window.addEventListener("keydown", (event) => {
+  if (photoViewerOpen()) return;
   if (exitKey(event) && mode === "walk" && !menuIsOpen()) {
     if (event.code !== "Escape") event.preventDefault();
     releaseToMenu();
@@ -522,6 +541,7 @@ canvas.addEventListener("pointerup", (event) => {
   const moved = Math.hypot(event.clientX - overviewPointer.x, event.clientY - overviewPointer.y);
   overviewPointer = null;
   if (moved > 7) return;
+  if (openMarkerPhotos(event)) return;
   const hit = groundUnderPointer(event);
   if (!hit) return;
   window.clearTimeout(overviewClickTimer);
@@ -690,14 +710,167 @@ function showBuilding() {
 // Approved contributor photos on the building card, and "Share a photo" links that
 // carry the building in view and the year on the slider into the upload form.
 let photoIndex = null;
+let photoAlbums = {};
 let cardPhotoFor = null;
 const cardPhotoCache = new Map();
 
 function loadPhotoIndex() {
   fetch(`${import.meta.env.BASE_URL}api/photos-index`)
     .then((response) => (response.ok ? response.json() : { buildings: {} }))
-    .then((data) => { photoIndex = data.buildings || {}; cardPhotoFor = null; })
-    .catch(() => { photoIndex = {}; });
+    .then((data) => {
+      photoIndex = data.buildings || {};
+      photoAlbums = data.albums || {};
+      cardPhotoFor = null;
+      placePhotoMarkers();
+      window.__photoMarkersReady = true;
+    })
+    .catch(() => {
+      photoIndex = {};
+      photoAlbums = {};
+      window.__photoMarkersReady = true;
+    });
+}
+
+function cameraIconTexture() {
+  const canvasIcon = document.createElement("canvas");
+  canvasIcon.width = 128;
+  canvasIcon.height = 128;
+  const g = canvasIcon.getContext("2d");
+  g.clearRect(0, 0, 128, 128);
+  g.fillStyle = "#5c3a22";
+  g.beginPath();
+  g.moveTo(64, 120);
+  g.lineTo(46, 98);
+  g.lineTo(82, 98);
+  g.closePath();
+  g.fill();
+  g.fillStyle = "#f6eddc";
+  g.strokeStyle = "#3f2a18";
+  g.lineWidth = 5;
+  g.beginPath();
+  const r = 10, x = 22, y = 16, w = 84, h = 82;
+  g.moveTo(x + r, y);
+  g.lineTo(x + w - r, y);
+  g.quadraticCurveTo(x + w, y, x + w, y + r);
+  g.lineTo(x + w, y + h - r);
+  g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  g.lineTo(x + r, y + h);
+  g.quadraticCurveTo(x, y + h, x, y + h - r);
+  g.lineTo(x, y + r);
+  g.quadraticCurveTo(x, y, x + r, y);
+  g.closePath();
+  g.fill();
+  g.stroke();
+  g.fillStyle = "#3f2a18";
+  g.fillRect(38, 42, 52, 32);
+  g.fillRect(54, 34, 16, 10);
+  g.beginPath();
+  g.fillStyle = "#f6eddc";
+  g.arc(64, 58, 11, 0, Math.PI * 2);
+  g.fill();
+  g.beginPath();
+  g.fillStyle = "#3f2a18";
+  g.arc(64, 58, 6, 0, Math.PI * 2);
+  g.fill();
+  const tex = new THREE.CanvasTexture(canvasIcon);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function placePhotoMarkers() {
+  const old = townGroup.getObjectByName("photo-markers");
+  if (old) {
+    townGroup.remove(old);
+    old.traverse((node) => {
+      if (node.material?.map) node.material.map.dispose();
+      if (node.material) node.material.dispose();
+    });
+  }
+  if (!picks || !photoIndex) return;
+  const group = new THREE.Group();
+  group.name = "photo-markers";
+  const map = cameraIconTexture();
+  const material = new THREE.SpriteMaterial({
+    map,
+    color: 0xffffff,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    sizeAttenuation: true,
+    alphaTest: 0.1,
+  });
+  for (const pick of picks.children) {
+    const building = pick.userData.building;
+    if (!building?.id || !photoIndex[building.id]) continue;
+    const sprite = new THREE.Sprite(material);
+    sprite.scale.set(10, 10, 1);
+    sprite.renderOrder = 10;
+    sprite.position.set(pick.position.x, pick.position.y + pick.scale.y / 2 + 10, pick.position.z);
+    sprite.userData.building = building;
+    sprite.userData.photoMarker = true;
+    group.add(sprite);
+  }
+  townGroup.add(group);
+  window.__photoMarkerCount = group.children.length;
+  window.__photoMarkerDebug = group.children.map((sprite) => ({
+    id: sprite.userData.building?.id,
+    x: sprite.position.x,
+    y: sprite.position.y,
+    z: sprite.position.z,
+    scale: sprite.scale.x,
+  }));
+}
+
+
+function photoViewerOpen() {
+  const viewer = document.getElementById("photo-viewer");
+  return Boolean(viewer && !viewer.hidden);
+}
+
+function ndcFromEvent(event) {
+  const box = canvas.getBoundingClientRect();
+  return new THREE.Vector2(
+    ((event.clientX - box.left) / box.width) * 2 - 1,
+    -((event.clientY - box.top) / box.height) * 2 + 1,
+  );
+}
+
+function hitPhotoMarker(event) {
+  const group = townGroup.getObjectByName("photo-markers");
+  if (!group || !group.children.length) return null;
+  raycaster.setFromCamera(ndcFromEvent(event), camera);
+  const hits = raycaster.intersectObjects(group.children, false);
+  return hits[0]?.object?.userData?.building || null;
+}
+
+function openMarkerPhotos(event) {
+  const building = hitPhotoMarker(event);
+  if (!building) return false;
+  openBuildingPhotos(building);
+  return true;
+}
+
+function renderCardAlbums(building) {
+  const row = document.getElementById("card-albums");
+  if (!row) return;
+  row.replaceChildren();
+  const album = photoAlbums[building.id] || {};
+  const add = (kind, label, count) => {
+    if (!count) return;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = count === 1 ? `${label} (1)` : `${label} (${count})`;
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      openBuildingPhotos(building, kind);
+    });
+    row.append(button);
+  };
+  add("interior", "Inside photos", album.interior || 0);
+  add("exterior", "Outside photos", album.exterior || 0);
+  row.hidden = row.childElementCount === 0;
 }
 
 function shareLink(building) {
@@ -748,13 +921,17 @@ function showCardPhotos(building) {
   document.getElementById("share-photo").href = href;
   document.getElementById("drawer-share").href = href;
   const root = document.getElementById("card-photos");
+  renderCardAlbums(building);
   if (!photoIndex || !photoIndex[building.id]) {
     root.hidden = true;
     root.replaceChildren();
     return;
   }
   const cached = cardPhotoCache.get(building.id);
-  if (cached) return renderCardPhotos(root, cached);
+  if (cached) {
+    renderCardPhotos(root, cached);
+    return;
+  }
   root.hidden = true;
   fetch(`${import.meta.env.BASE_URL}api/building/${encodeURIComponent(building.id)}`)
     .then((response) => (response.ok ? response.json() : { photos: [] }))
@@ -771,7 +948,7 @@ function frame() {
   if (detail) detail.visible = camera.position.y < 160;
   const dt = Math.min(clock.getDelta(), 0.05);
   if (townUpdate) townUpdate(shot ? 0 : clock.elapsedTime, camera);
-  if (mode === "walk" && town) {
+  if (mode === "walk" && town && !photoViewerOpen()) {
     const speed = keys.has("ShiftLeft") || keys.has("ShiftRight") ? 34 : 16;
     const forward = lookVector();
     const right = new THREE.Vector3(-forward.z, 0, forward.x);
@@ -1240,6 +1417,7 @@ function mountTown(builtYear, sliderYear = builtYear) {
   shownBuiltYear = builtYear;
   const quality = document.getElementById("quality");
   if (quality) applyQuality(quality.value);
+  placePhotoMarkers();
 }
 
 onCensusYear = (year) => {
@@ -1415,6 +1593,7 @@ async function main() {
   goToPlace(town.places[0]);
   document.getElementById("status").hidden = true;
   loadPhotoIndex();
+  bindPhotoViewer();
   loadStats(yearsPromise, sliderYear).catch((error) => {
     const root = document.getElementById("stats-content");
     root.replaceChildren();

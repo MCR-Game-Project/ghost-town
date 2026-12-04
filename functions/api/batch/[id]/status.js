@@ -7,7 +7,7 @@ export const onRequestGet = handle(async ({ request, env, params }) => {
   const batch = await env.DB.prepare("SELECT * FROM batches WHERE id = ?").bind(String(params.id)).first();
   if (!batch || batch.key_hash !== (await sha256(key))) throw new HttpError(403, "This status link is not valid.");
   const rows = await env.DB.prepare(
-    "SELECT building_name, year_text, street_address, status, admin_note FROM submissions WHERE batch_id = ? ORDER BY created_at",
+    "SELECT building_name, year_text, street_address, view, status, admin_note FROM submissions WHERE batch_id = ? ORDER BY created_at",
   ).bind(batch.id).all();
   const contributor = await env.DB.prepare("SELECT batch_size FROM contributors WHERE email = ?").bind(batch.email).first();
   return json({
@@ -15,6 +15,7 @@ export const onRequestGet = handle(async ({ request, env, params }) => {
       building: row.building_name,
       year: row.year_text,
       address: row.street_address || "",
+      view: row.view || "exterior",
       status: row.status,
       note: row.admin_note,
     })),

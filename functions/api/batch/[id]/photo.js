@@ -3,7 +3,7 @@
 // The photo must already be a JPEG of at most 250 KB (260 KB accepted).
 import {
   handle, json, HttpError, ensureSchema, cleanText, validBuildingId, randomId, sha256, now,
-  MAX_ACCEPT_BYTES, BATCH_UPLOAD_HOURS, photoStore,
+  MAX_ACCEPT_BYTES, BATCH_UPLOAD_HOURS, photoStore, photoView,
 } from "../../../../server/lib.js";
 import { photoKind, stripGps } from "../../../../src/exif-strip.js";
 
@@ -31,6 +31,10 @@ export const onRequestPost = handle(async ({ request, env, params }) => {
   if (buildingId === "unknown" && !address) {
     throw new HttpError(400, "Please enter the street address where this photo was taken, e.g. 123 E Main St.");
   }
+  // Older clients and tests may omit view; those photos are stored as exterior.
+  const rawView = form.get("view") ?? form.get("taken");
+  const view = rawView == null || String(rawView).trim() === "" ? "exterior" : photoView(rawView);
+  if (!view) throw new HttpError(400, "Please say whether this photo was taken inside or outside the building.");
 
   const file = form.get("photo");
   if (!file || typeof file === "string") throw new HttpError(400, "No photo arrived.");
@@ -50,8 +54,8 @@ export const onRequestPost = handle(async ({ request, env, params }) => {
   const r2Key = `${batch.town}/${id}.jpg`;
   await photoStore(env).put(r2Key, bytes, "image/jpeg");
   await env.DB.prepare(
-    `INSERT INTO submissions (id, batch_id, town, building_id, building_name, year_text, note, street_address, r2_key, mime, bytes, gps_removed, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).bind(id, batch.id, batch.town, buildingId, buildingName, year || null, note || null, address || null, r2Key, "image/jpeg", bytes.length, gpsRemoved, now()).run();
-  return json({ id, gpsRemoved: Boolean(gpsRemoved), bytes: bytes.length, address: address || "" });
+    `INSERT INTO submissions (id, batch_id, town, building_id, building_name, year_text, note, street_address, view, r2_key, mime, bytes, gps_removed, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).bind(id, batch.id, batch.town, buildingId, buildingName, year || null, note || null, address || null, view, r2Key, "image/jpeg", bytes.length, gpsRemoved, now()).run();
+  return json({ id, gpsRemoved: Boolean(gpsRemoved), bytes: bytes.length, address: address || "", view });
 });

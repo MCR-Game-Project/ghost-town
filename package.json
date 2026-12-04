@@ -16,6 +16,8 @@
     "test:access": "node scripts/test-access.mjs",
     "test:admin-host": "node scripts/test-admin-host.mjs",
     "test:address-anon": "node scripts/test-address-anon.mjs",
+    "test:photo-year": "node scripts/test-photo-year.mjs",
+    "test:photo-migrate": "node scripts/test-photo-migrate.mjs",
     "rendering-queue": "node scripts/rendering-queue.mjs"
   },
   "dependencies": {

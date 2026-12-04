@@ -2,7 +2,7 @@
 // Approving also opens a rendering request (a before/after picture of the 3D
 // building, made from the photo). Denying cancels any request still open.
 import {
-  handle, json, HttpError, ensureSchema, cleanText, settleBatch, requirePerson, randomId, now, town,
+  handle, json, HttpError, ensureSchema, cleanText, settleBatch, requirePerson, randomId, now, town, photoView,
 } from "../../../server/lib.js";
 
 export const onRequestPost = handle(async ({ request, env, data }) => {
@@ -13,7 +13,7 @@ export const onRequestPost = handle(async ({ request, env, data }) => {
   const note = cleanText(body.note, 500);
   if (body.action !== "approve" && body.action !== "deny") throw new HttpError(400, "Choose approve or deny.");
   if (body.action === "deny" && !note) throw new HttpError(400, "Please give a short reason for the denial.");
-  const row = await env.DB.prepare("SELECT batch_id, building_id FROM submissions WHERE id = ?").bind(id).first();
+  const row = await env.DB.prepare("SELECT batch_id, building_id, view FROM submissions WHERE id = ?").bind(id).first();
   if (!row) throw new HttpError(404, "That photo is no longer in the queue.");
   const approve = body.action === "approve";
   await env.DB.prepare(
@@ -22,7 +22,7 @@ export const onRequestPost = handle(async ({ request, env, data }) => {
 
   let rendering = null;
   const existing = await env.DB.prepare("SELECT id, status FROM renderings WHERE submission_id = ?").bind(id).first();
-  if (approve && row.building_id !== "unknown") {
+  if (approve && row.building_id !== "unknown" && photoView(row.view) !== "interior") {
     if (!existing) {
       const renderingId = randomId();
       const t = now();

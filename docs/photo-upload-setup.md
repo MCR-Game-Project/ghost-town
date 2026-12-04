@@ -216,6 +216,17 @@ not run it a second time by hand after the server has already added the column
 (SQLite will say the column exists). Existing rows are left as they are; older
 photos have a blank address until someone fills it in on a new upload.
 
+The `view` column (`interior` or `exterior`) is added the same way:
+
+```
+ALTER TABLE submissions ADD COLUMN view TEXT DEFAULT 'exterior';
+UPDATE submissions SET view = 'exterior' WHERE view IS NULL OR view = '';
+```
+
+Existing photos are treated as exterior. Interior photos are the inside
+scrapbook; they do not open a rendering request when approved.
+
+
 ## Admin and queue API (all behind Access)
 
 | Path | Who |

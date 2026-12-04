@@ -52,6 +52,7 @@ const SCHEMA = [
      year_text TEXT,
      note TEXT,
      street_address TEXT,
+     view TEXT NOT NULL DEFAULT 'exterior',
      r2_key TEXT NOT NULL,
      mime TEXT NOT NULL,
      bytes INTEGER NOT NULL,
@@ -121,19 +122,38 @@ export function photoStore(env) {
 
 let schemaReady = null;
 
-// Live D1 already has a submissions table without street_address. CREATE TABLE
-// IF NOT EXISTS will not add a column, so we add it when it is missing. Safe
-// to run more than once. The same statement is in docs/photo-upload-schema.sql.
-async function migrate(env) {
+// Live D1 already has a submissions table. CREATE TABLE IF NOT EXISTS will not
+// add a column, so we add missing columns when they are absent. Safe to run
+// more than once. The same statements are in docs/photo-upload-schema.sql.
+export async function migrate(env) {
   const info = await env.DB.prepare("PRAGMA table_info(submissions)").all();
   const names = new Set((info.results || []).map((col) => col.name));
   if (!names.has("street_address")) {
     await env.DB.prepare("ALTER TABLE submissions ADD COLUMN street_address TEXT").run();
   }
+  if (!names.has("view")) {
+    await env.DB.prepare("ALTER TABLE submissions ADD COLUMN view TEXT DEFAULT 'exterior'").run();
+  }
+  await env.DB.prepare("UPDATE submissions SET view = 'exterior' WHERE view IS NULL OR view = ''").run();
 }
 
 export function streetAddressOf(row) {
   return (row && row.street_address) || "";
+}
+
+// 'interior' or 'exterior'. Anything else, including a missing value on an
+// older row, is treated as an exterior photo.
+export function photoView(value) {
+  const text = String(value || "").trim().toLowerCase();
+  if (text === "interior" || text === "inside") return "interior";
+  if (text === "exterior" || text === "outside") return "exterior";
+  return "";
+}
+
+export function requiredPhotoView(value) {
+  const view = photoView(value);
+  if (view) return view;
+  throw new HttpError(400, "Please say whether this photo was taken inside or outside the building.");
 }
 
 export function ensureSchema(env) {

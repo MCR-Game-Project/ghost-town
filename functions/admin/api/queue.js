@@ -1,5 +1,5 @@
 // Review queue: pending photos first, then the most recent decisions.
-import { handle, json, ensureSchema, purgeOldDenied, creditLine, requirePerson } from "../../../server/lib.js";
+import { handle, json, ensureSchema, purgeOldDenied, creditLine, requirePerson, photoView } from "../../../server/lib.js";
 
 export const onRequestGet = handle(async ({ env, data }) => {
   const you = requirePerson(data);
@@ -18,6 +18,7 @@ export const onRequestGet = handle(async ({ env, data }) => {
     building: row.building_name,
     year: row.year_text,
     address: row.street_address || "",
+    view: photoView(row.view) || "exterior",
     note: row.note,
     mime: row.mime,
     bytes: row.bytes,

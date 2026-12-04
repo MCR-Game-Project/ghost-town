@@ -92,3 +92,7 @@ button:disabled, .file input:disabled + span { opacity: 0.5; cursor: default; }
 
 .addr-need { font-weight: normal; color: #4b3726; }
 .field .hint { display: block; font-weight: normal; margin-top: 4px; }
+
+.photo-view { margin-top: 10px; }
+.photo-view legend { font-size: 14px; font-weight: bold; padding: 0; margin: 0 0 4px; }
+.year-hint { display: block; font-weight: normal; margin-top: 4px; }
