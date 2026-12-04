@@ -767,7 +767,7 @@ Source for the 1856 building count and early settlement: *History of McDonough C
   - **10 frame stores (`est-1860-store-01` .. `10`):** 1- and 2-story frame shops clustered near the railroad and depot ground along East Main (between Hurst and Gridley), West Main (between Hurst and Hail), and Hail Street.
   - **94 frame dwellings (`est-1860-house-01` .. `94`):** small 1- to 2-story frame cottages, gable-front, side-gable, and gable-ell houses on the original 1854 plat lots, densest in the blocks surrounding Hail, Hurst, Gridley, East/West Main, Crafford, and Dean, and sparser outward toward Sperry, Jackson, and Barnes/Davis. East Park and West Park remain unbuilt except for the existing American House edge.
   - **17 stables and barns (`est-1860-barn-01` .. `17`):** 7 frame barns and 10 smaller stables/outbuildings placed on the rear of residential lots clear of houses and mid-block alleys.
-- No other year files (`1854`, `1870`, `1880`+) were modified.
+- At the time of that pass, no other year files (`1854`, `1870`, `1880`+) were modified. The 1860 estimates are now also carried into `bushnell-1870.json`; see **Year continuity** below.
 
 - **1850s pioneer redraw (`facade.pioneer` on `est-1860-*` buildings in `src/town.js`, `src/textures.js`, and `public/data/bushnell-1860.json`):**
   - Replaced the generic 1880s–1910s house/store/barn builders on all 121 added 1860 buildings (`est-1860-house-*`, `est-1860-store-*`, `est-1860-barn-*`) with period 1850s Illinois prairie railroad-town builders (`addPioneerHouse`, `addPioneerStore`, `addPioneerBarn`).
@@ -911,3 +911,19 @@ All pedestrian figures are parametric articulated forms (`src/people-geo.js` and
   - `1950`–`1970+`: casual slacks, sport shirts, and work clothes for men; casual knee-length skirts and blouses for women.
   - Farmers in bib overalls and children in scaled proportions appear across eras.
 - **Placement (estimate):** Sidewalks (split per block clear of cross-streets), storefronts (clear of deep porches), depot platforms (`cbq-depot`, `tpw-depot`, `junction-depot`, clear of rails and operator's bay), and residential/park yards. Every standing spot and walking path is checked clear of building colliders, street carriageways, railroad tracks, trees, and street props, and grounded to the rendered surface height at `(x, z)` (including boardwalks, brick/concrete walks, 1970 approach/sidewalk slabs, depot platforms, dirt yards, and prairie lawn).
+
+### Year continuity: 1860 estimates carried into 1870 (`preview/year-continuity`)
+
+Years before 1880 each apply a single patch to the 1880 base (`keep` plus `add`/`update`). They are not stacked, so buildings that exist only in a pre-1880 `add` list disappear at the next pre-1880 stop unless that later file also lists them.
+
+The 121 estimated 1860 buildings (`est-1860-*`, `confidence: "inferred"`, `estimated: true`) lived only in `bushnell-1860.json`. The 1870 file kept 11 sourced 1880-base buildings and re-added Markham's store, so every estimated house, shop, and barn vanished at the 1870 stop. No source records that those buildings were gone by 1870, and the town's population rose from an estimated 400 in 1860 to a census 2,003 in 1870.
+
+`public/data/bushnell-1870.json` now carries forward 116 of those estimated buildings, still flagged inferred/estimated, with no new buildings invented. Five are left off because they occupy the same lots as sourced 1870 buildings (shapely footprint overlap greater than 1 sq ft):
+
+- `est-1860-store-01` and `est-1860-store-02` under the Cole Building (`cole-building-10`)
+- `est-1860-house-23` under the West house (`west-house-1870`)
+- `est-1860-house-59` under the Vail house (`vail-house-1870`)
+- `est-1860-house-67` under the Reformed church (`reformed-church`)
+
+The remaining estimates come off at 1880, when the mapped town inventory replaces them. Markham's store (`markham-gridley-store`, sourced 1856) also comes off at 1880: the 1885 county history places Ball and Son's carriage shop on that East Main at Gridley ground by 1885, and the 1880 model already has Ball Bros. and a grocery on that corner.
+
