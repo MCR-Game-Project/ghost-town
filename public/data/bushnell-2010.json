@@ -1,0 +1,36 @@
+{
+  "shownAs": 2010,
+  "mapLabel": "1980 town with the Community Christian Center at 355 W. Main, after the 2003–2004 construction",
+  "note": "The 2010 stop keeps the 1980 buildings except the 2-story frame shop harness-25, which sat on the West Main frontage immediately southwest of the hotel, on ground that is now the Center and its parking lot. The First United Presbyterian Church broke ground for the Community Christian Center at 355 W. Main on 28 September 2003 and opened it in 2004 (cccbushnell.com/about; Cheryl Douglas, History of Bushnell: The Churches, Community News Market, 17 February 2026). 2010 is the first existing selector stop after that opening; no new year tick was added. Years 2010–2020 use this list. The 1940 West Side School removal and the 1980 hotel-front removal still apply: 2010 stacks on 1980, which stacks on 1970 including the 1940 patch. The two-story hotel annex (hendee-house-annex) is kept. Mark remembered three or four smaller buildings coming down between Giants Food Store and the hotel; the 1880–1980 model only has harness-25 in that stretch (then a gap to roach-livery). The other shops were never drawn, so they are not removed. Giants Food Store was not found in the model or in McDonough County parcels and is not added.",
+  "remove": [
+    "harness-25"
+  ],
+  "add": [
+    {
+      "id": "community-christian-center",
+      "name": "Community Christian Center",
+      "kind": "factory",
+      "use": "community center and gymnasium",
+      "material": "brick",
+      "stories": 2,
+      "width": 85,
+      "depth": 104,
+      "x": -653,
+      "z": 255,
+      "facing": "-z",
+      "paint": "cream",
+      "brick": "buff",
+      "sign": "",
+      "porch": false,
+      "party": [],
+      "confidence": "probable",
+      "year": "2004",
+      "estimated": true,
+      "steeple": false,
+      "rotation": 0,
+      "facade": { "plainPlant": true },
+      "sourceMap": "cccbushnell.com/about; Cheryl Douglas, 17 Feb 2026; McDonough County GIS; ESRI World Imagery",
+      "notes": "355 W. Main, First United Presbyterian Church of Bushnell. Groundbreaking 28 September 2003, opened 2004. Address and lot from the project's West Main numbering (400 at Hurst, x=-420) and from McDonough County GIS parcels 331, 335, 343, 351, and 355 W. Main, all owned by the church. The footprint, 85 feet along West Main by 104 feet deep with a small setback from the sidewalk, is measured from ESRI World Imagery (ArcGIS World Imagery tiles, zoom 19) against those parcel lines; the building covers the four narrow lots 331–355 and about 20 feet of 351, with parking on the rest of 351 toward the hotel annex. The 3D mesh is the existing plain flat-roof block (facade.plainPlant), with two 14-foot stories used as a stand-in for a tall one-story gym; the roof and wall height are estimates, not a measured elevation. A full-size gymnasium and basketball court, kitchen, exercise room, chapel, and conference room are described on cccbushnell.com/about."
+    }
+  ]
+}

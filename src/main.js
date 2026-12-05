@@ -1273,6 +1273,7 @@ function bindStats() {
 function builtTownYear(sliderYear) {
   const year = Number(sliderYear);
   if (!Number.isFinite(year)) return 1880;
+  if (year >= 2010) return 2010;
   if (year >= 1980) return 1980;
   if (year >= 1970) return 1970;
   if (year >= 1960) return 1960;
@@ -1390,6 +1391,7 @@ function mountTown(builtYear, sliderYear = builtYear) {
   if (builtYear >= 1960) applyTownPatch(data, townPatches[1960]);
   if (builtYear >= 1970) applyTownPatch(data, townPatches[1970]);
   if (builtYear >= 1980) applyTownPatch(data, townPatches[1980]);
+  if (builtYear >= 2010) applyTownPatch(data, townPatches[2010]);
   // The 1960 stop still has the Mickelberry plant. It burned on 26 February 1965.
   // Years 1965 through 1969 keep only the cold room and the shed. 1970 drops those too.
   if (sliderYear >= 1965 && sliderYear < 1970) {
@@ -1538,6 +1540,7 @@ async function main() {
     [1960, "bushnell-1960.json"],
     [1970, "bushnell-1970.json"],
     [1980, "bushnell-1980.json"],
+    [2010, "bushnell-2010.json"],
   ];
   const responses = await Promise.all(
     files.map(([, name]) => fetch(`${import.meta.env.BASE_URL}data/${name}`)),
@@ -1566,6 +1569,7 @@ async function main() {
     1960: payloads[11],
     1970: payloads[12],
     1980: payloads[13],
+    2010: payloads[14],
   };
   townPatches.rural1880 = ruralNotes[0];
   for (const [year, extra] of [[1920, ruralNotes[1]], [1950, ruralNotes[2]], [1970, ruralNotes[3]]]) {
