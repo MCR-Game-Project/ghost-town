@@ -812,7 +812,7 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
       if (Math.abs(Math.abs(z) - 156) < 42 || (Math.abs(x + 420) < 42 && z >= 180 && z <= 520)) return 0.32;
     }
     for (const b of buildings) {
-      if (b.id === "cbq-depot" && x >= b.x - b.width / 2 - 8 && x <= b.x + b.width / 2 + 8 && Math.abs(z - (b.z + 21.2)) <= 6.2) return 0.75;
+      if (b.id === "cbq-depot" && x >= b.x - b.width / 2 - 8 && x <= b.x + b.width / 2 + 8 && Math.abs(z - (b.z + (b.facing === "-z" ? -21.2 : 21.2))) <= 6.2) return 0.75;
       if (b.id === "tpw-depot" && x >= b.x - b.width / 2 - 8 && x <= b.x + b.width / 2 + 8 && Math.abs(z - (b.z + 19.2)) <= 6.2) return 0.36;
       if (b.id === "junction-depot" && x >= b.x - b.width / 2 - 10 && x <= b.x + b.width / 2 + 10 && Math.abs(z - (b.z + 23)) <= 8.2) return 0.35;
     }
@@ -899,12 +899,13 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
   const depotSpots = [];
   for (const b of buildings) {
     if (b.id === "cbq-depot") {
+      const towardTrack = b.facing === "-z" ? -1 : 1;
       for (const dx of [-34, -20, 16, 28, 38]) {
         const sx = b.x + dx;
-        const sz = b.z + 16.5;
+        const sz = b.z + towardTrack * 16.5;
         const minX = dx < 0 ? b.x - 40 : b.x + 12;
         const maxX = dx < 0 ? b.x - 12 : b.x + 40;
-        if (isClear(sx, sz, true)) depotSpots.push({ x: sx, z: sz, yaw: 0.2, minX, maxX });
+        if (isClear(sx, sz, true)) depotSpots.push({ x: sx, z: sz, yaw: towardTrack < 0 ? Math.PI + 0.2 : 0.2, minX, maxX });
       }
     } else if (b.id === "tpw-depot") {
       for (const dx of [-28, -10, 14, 30]) {
