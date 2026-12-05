@@ -1,0 +1,8 @@
+{
+  "shownAs": 1940,
+  "mapLabel": "1920 town with the West Side School removed after the 1936 fire",
+  "note": "The 1940 stop keeps the 1920 buildings except West Side School (west-side-school-1897), which burned in August 1936 (centennial book PDF p.70–71 and p.73). The 1937 rebuild remains drawn from 1950, the first later stop that already includes it. No other 1940 buildings are added or removed.",
+  "remove": [
+    "west-side-school-1897"
+  ]
+}

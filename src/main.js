@@ -1276,6 +1276,7 @@ function builtTownYear(sliderYear) {
   if (year >= 1970) return 1970;
   if (year >= 1960) return 1960;
   if (year >= 1950) return 1950;
+  if (year >= 1940) return 1940;
   if (year >= 1920) return 1920;
   if (year >= 1910) return 1910;
   if (year >= 1905) return 1905;
@@ -1383,6 +1384,7 @@ function mountTown(builtYear, sliderYear = builtYear) {
   if (builtYear >= 1905) applyTownPatch(data, townPatches[1905]);
   if (builtYear >= 1910) applyTownPatch(data, townPatches[1910]);
   if (builtYear >= 1920) applyTownPatch(data, townPatches[1920]);
+  if (builtYear >= 1940) applyTownPatch(data, townPatches[1940]);
   if (builtYear >= 1950) applyTownPatch(data, townPatches[1950]);
   if (builtYear >= 1960) applyTownPatch(data, townPatches[1960]);
   if (builtYear >= 1970) applyTownPatch(data, townPatches[1970]);
@@ -1529,6 +1531,7 @@ async function main() {
     [1905, "bushnell-1905.json"],
     [1910, "bushnell-1910.json"],
     [1920, "bushnell-1920.json"],
+    [1940, "bushnell-1940.json"],
     [1950, "bushnell-1950.json"],
     [1960, "bushnell-1960.json"],
     [1970, "bushnell-1970.json"],
@@ -1555,9 +1558,10 @@ async function main() {
     1905: payloads[6],
     1910: payloads[7],
     1920: payloads[8],
-    1950: payloads[9],
-    1960: payloads[10],
-    1970: payloads[11],
+    1940: payloads[9],
+    1950: payloads[10],
+    1960: payloads[11],
+    1970: payloads[12],
   };
   townPatches.rural1880 = ruralNotes[0];
   for (const [year, extra] of [[1920, ruralNotes[1]], [1950, ruralNotes[2]], [1970, ruralNotes[3]]]) {
