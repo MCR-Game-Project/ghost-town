@@ -388,6 +388,9 @@ row_facing_z(
         store("Saloon", "saloon", "frame-store", 24, 48, paint="darkred", sign="SALOON"),
         store("Grocery", "grocery", "brick-store", 32, 64, brick="dark"),
         store("Harness", "harness", "frame-store", 22, 50, paint="tan"),
+        # Live 1880 JSON (do not regenerate from this script): the hotel is split into
+        # a 3-story 64x40 front (hendee-house-26), a 3-story dining wing, and a 1910
+        # 2-story Hotel Annex. Running this file would overwrite that split.
         store(
             "Hendee House",
             "hotel",

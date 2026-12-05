@@ -1234,6 +1234,32 @@
       },
       "sourceMap": "Centennial book, 1854\u20131954",
       "notes": "The centennial book says C. S. Norcross and Sons let the contract for their building in May 1906, and that it is the concrete-block factory at the corner of Davis and Dean, still in use when the book was written. A later line says he moved the factory to Bushnell in 1903. The 1906 contract is the date used for this block building. It is drawn from the 1910 stop, the first stop after May 1906. The 1954 directory still lists C. S. Norcross & Sons at Dean and Davis. Mark says the building was torn down in 2026. The model stops at 1970, so that demolition is recorded and not drawn. The rock-faced walls use the stone texture, because the model has no separate concrete-block material. The steel bins and the metal building in the about-2020 photograph are not dated before 1970, so they are not drawn."
+    },
+    {
+      "id": "hendee-house-annex",
+      "name": "Hotel annex",
+      "kind": "brick-store",
+      "use": "hotel annex",
+      "material": "brick",
+      "stories": 2,
+      "width": 28,
+      "depth": 32,
+      "x": -518,
+      "z": 247,
+      "facing": "-z",
+      "paint": "cream",
+      "brick": "red",
+      "sign": "",
+      "porch": false,
+      "party": [
+        "right"
+      ],
+      "confidence": "sourced",
+      "steeple": false,
+      "rotation": 0,
+      "year": "c. 1910",
+      "sourceMap": "February 1912 Sanborn sheet 3",
+      "notes": "The February 1912 Sanborn sheet 3 labels a two-story HOTEL ANNEX behind the east half of the Hotel Alexander street front, between the dining-room wing and the rear of the Hendee store. It does not appear on the March 1906 sheet 3, so it is added at the 1910 stop (the 1910 file already uses the 1912 sheet for later buildings). Width 28 feet and depth 32 feet are estimates from that sheet, set against the 40-foot front and the 36-foot dining wing so the three footprints meet without overlap. Mark says this two-story annex remains today after Gene Hoyle demolished the three-story front in 1979; it is kept from 1980 through 2020."
     }
   ],
   "streetStyle": {

@@ -6297,15 +6297,15 @@
       "material": "brick",
       "stories": 3,
       "width": 64,
-      "depth": 86,
+      "depth": 40,
       "confidence": "sourced",
-      "notes": "Built in the summer of 1871 by S. A. Hendee. In 1885 Boyington & Son kept it. It stood on West Main, next to the Hendee store on the Barnes-Hurst block (block 71): the 1886 sheet 2, 1893 sheet 2 and 1906 sheet 3 Sanborn maps draw it there. The exact frontage is read from those sheets and is an estimate within a few feet. Later it was the Alexander. Sourced from the undated Hotel Alexander photograph: three brick stories, seven bays of paired windows under segmental arches, a bracketed cornice, and a porch along the sidewalk. The 1880 sign still reads Hendee House. The later name is not painted on.",
+      "notes": "Built in the summer of 1871 by S. A. Hendee. In 1885 Boyington & Son kept it. It stood on West Main, next to the Hendee store on the Barnes-Hurst block (block 71): the 1886 sheet 2, 1893 sheet 2, 1906 sheet 3 and 1912 sheet 3 Sanborn maps draw it there. This record is only the three-story street front. The February 1912 sheet labels that front 3B 40 feet deep; the 64-foot frontage is the existing estimate (1906 labels two 30-foot sections). The dining-room wing is hendee-house-dining. Later it was the Alexander. Sourced from the undated Hotel Alexander photograph: three brick stories, seven bays of paired windows under segmental arches, a bracketed cornice, and a porch along the sidewalk. The 1880 sign still reads Hendee House. The later name is not painted on. Gene Hoyle demolished this front in 1979 (Cheryl Douglas, History of Bushnell Part 4, Community News Market, 3 February 2026, citing A Look Back....Bushnell, Illinois 1854–2004). It is removed from the 1980 stop.",
       "sign": "HENDEE HOUSE",
       "porch": true,
       "year": "1871",
       "brick": "red",
       "x": -536.0,
-      "z": 234.0,
+      "z": 211.0,
       "facing": "-z",
       "party": [
         "left",
@@ -6351,6 +6351,31 @@
           }
         ]
       }
+    },
+    {
+      "name": "Hendee House dining wing",
+      "kind": "brick-store",
+      "use": "hotel dining room",
+      "material": "brick",
+      "stories": 3,
+      "width": 36,
+      "depth": 40,
+      "confidence": "sourced",
+      "notes": "The rear dining-room wing of the Hendee House / Hotel Alexander, behind the west half of the three-story street front. The January 1886, August 1893 and March 1906 Sanborn maps (sheets 2 or 3) and the February 1912 sheet 3 draw this wing and label it 3 stories and basement (3&B / 3B); 1912 also labels its depth 40 feet. Width 36 feet is an estimate from those sheets, left-aligned with the hotel front. The 16-foot kitchen jog at the northwest corner (1912: 16' KITCHEN) is not drawn separately. This three-story wing is removed with the street front at the 1980 stop. The two-story Hotel Annex labeled on the 1912 sheet is a separate building (hendee-house-annex), added at 1910.",
+      "sign": "",
+      "porch": false,
+      "year": "1871",
+      "brick": "red",
+      "x": -550.0,
+      "z": 251.0,
+      "facing": "-z",
+      "party": [
+        "left"
+      ],
+      "paint": "cream",
+      "id": "hendee-house-dining",
+      "steeple": false,
+      "rotation": 0
     },
     {
       "name": "General Store",
