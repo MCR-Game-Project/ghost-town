@@ -585,6 +585,17 @@ Mark's undated postcard, captioned "BUSHNELL ILL.," looks west across the Burlin
 
 Location per Mark Rauschert, Nov 2026: south of town, between the tracks. That is the wedge between the CB&Q Quincy main and the St. Louis branch, southwest of the town edge. The 1918 Good Hope sheet shows farmhouses in that neighborhood and open ground between those two lines. The barns stand in that open ground. The footprint is an estimate from the illustrated postcard. The postcard look, with the painted signs and the flags on the cupolas, is shown from 1900 through 1940. From 1941 through 1970 the same barns stay, without those signs or flags. post-1940 appearance unknown; buildings kept per Mark (some still standing in 2026); signs removed as unverified. The building records keep survivesTo 2026 so a later year can leave them standing. No year after 1970 is added. The signs are the words read on the postcard: THE PIONEER STUD FARM, SHIRES., PERCHERON & HACKNEY STALLIONS, CHAMPION STUD, PERCHERONS, HACKNEYS, and SHIRE. No horses are drawn.
 
+#### Second postcard, 1915 or later (from the 1920 stop)
+
+A second, colored postcard came in through the photo form (submission 4e6b788f, approved 6 December 2026, credited anonymously). It is captioned "Trumans Pioneer Stud Farm, Bushnell, Ill., and Billings, Mont.", with "America's Largest Horse Importers, Bushnell, Ill." across the sky. The center barn is lettered TRUMANS / PANAMA / EXPOSITION CHAMPION STUD / SHIRES. "Panama Exposition" is taken to be the 1915 Panama-Pacific International Exposition, so the card is 1915 or later and the change is drawn from the 1920 stop (the first stop after 1915). The contributor entered 1900 for the photo; the 1900 and 1910 stops keep the first postcard. From the 1920 stop:
+
+- The main barn (`truman-main`) carries TRUMANS / PANAMA EXPOSITION CHAMPION STUD / SHIRES painted on the wall, in place of the first card's boards, and has no cupolas or flags, as on this card.
+- The long barn (`truman-champion`) is lettered SUFFOLKS / BELGIANS - PERCHERONS, the words on the card's left barn. It was the Percheron barn on the first card; that it is the same barn is an estimate.
+- A small brown one-story OFFICE (`truman-office-1915`) stands beside the main barn, as on the card. Its size, spot, material, and how long it stood are estimates.
+- The Hackney barn and the Shire shed are unchanged. The card is an illustration, so the footprints and positions stay estimates. The card draws gable ends toward the viewer; the lettering is put on the long front walls the model already had.
+
+After 1940 these painted words come off with the farm's other signs, as before.
+
 ### Fire department and City Hall, 500 block of East Main
 
 Replaced in the centennial book pass: the one-story brick hose tower is gone, and the City Hall and frame engine house of PDF p.125 stand here from the 1900 stop (see below). The earlier note follows.

@@ -1408,6 +1408,7 @@ function mountTown(builtYear, sliderYear = builtYear) {
         delete building.facade.sign2;
         delete building.facade.sign3;
         delete building.facade.upperSign;
+        delete building.facade.signs;
       }
     }
   }

@@ -220,6 +220,157 @@
         "waterTower1914": true
       },
       "notes": "1954 centennial book (p. 32) records the contract for a new water tower was let in June 1914 (first drawn at the 1920 stop). Located on block 88 immediately northeast of City Water Works at the 'WT' symbol on the 1974 USGS Bushnell West sheet. Four-legged steel lattice tower, hemispherical-bottom cylindrical tank, catwalk, and conical roof follow the undated post-1914 Nagel Bros. Grain & Feed photograph. The 24x24 ft base footprint and ~103 ft height are estimates."
+    },
+    {
+      "id": "truman-main",
+      "name": "Trumans' Pioneer Stud Farm",
+      "facadeSpec": {
+        "sourcePhoto": "public/photos/truman-pioneer-stud-farm.png",
+        "photoDate": "postcard",
+        "citation": "Second postcard, colored, captioned \"Trumans Pioneer Stud Farm, Bushnell, Ill., and Billings, Mont.\" with \"America's Largest Horse Importers\"; submitted through the photo form (submission 4e6b788f, approved 6 Dec 2026, credited anonymously). It names the Panama Exposition, the 1915 Panama-Pacific International Exposition, so the card is 1915 or later and is drawn from the 1920 stop.",
+        "camera": {
+          "year": 1910,
+          "x": -8640,
+          "z": 310,
+          "lx": -8720,
+          "lz": 420,
+          "fov": 40,
+          "pitch": -0.04
+        },
+        "estimates": [
+          "The footprint is an estimate from the first postcard.",
+          "Which barn on the 1915-or-later card is this one is an estimate: the card's center barn carries the Shires lettering, as this barn did on the first card.",
+          "The card draws the gable end toward the viewer; the lettering is put on the long front wall the model already had."
+        ]
+      },
+      "kind": "barn",
+      "use": "horse barn",
+      "material": "frame",
+      "stories": 2,
+      "width": 70,
+      "depth": 36,
+      "x": -8700,
+      "z": -400,
+      "facing": "+z",
+      "paint": "white",
+      "brick": "red",
+      "sign": "",
+      "porch": false,
+      "party": [],
+      "confidence": "sourced",
+      "year": "1900",
+      "steeple": false,
+      "rotation": 0,
+      "facade": {
+        "studBarn": true,
+        "photoMatch": true,
+        "photoSource": "Colored postcard, Trumans Pioneer Stud Farm, 1915 or later (submission 4e6b788f).",
+        "cupolas": false,
+        "flags": false,
+        "paddock": true,
+        "signs": [
+          {
+            "text": "TRUMANS",
+            "style": "wallDark",
+            "y": 18.2,
+            "width": 14
+          },
+          {
+            "text": "PANAMA EXPOSITION CHAMPION STUD",
+            "style": "wallDark",
+            "y": 14.6,
+            "width": 34
+          },
+          {
+            "text": "SHIRES",
+            "style": "wallDark",
+            "y": 9.6,
+            "width": 20
+          }
+        ]
+      },
+      "survivesTo": 2026,
+      "sourceMap": "Mark Rauschert, Nov 2026",
+      "notes": "Location per Mark Rauschert, Nov 2026. The 1918 Good Hope sheet shows this wedge, between the CB&Q Quincy main and the St. Louis branch, open of the farmhouses copied from that sheet. The footprint is an estimate from the illustrated postcard. The painted signs and flags are the postcard, shown from 1900 through 1940. From 1941 the barns stay and those signs and flags come off. Post-1940 appearance unknown; buildings kept per Mark (some still standing in 2026); signs removed as unverified. survivesTo 2026 records that some of the buildings still stand. Which buildings is not recorded, so the group stays when later years are added. No year after 1970 is in the model. The postcard spelling is Trumans' Pioneer Stud Farm. From the 1920 stop the lettering follows the second, colored postcard (1915 or later): TRUMANS / PANAMA EXPOSITION CHAMPION STUD / SHIRES painted on the wall, with no cupolas or flags on the roof. Which barn carries that lettering, and its placement on the wall, are estimates."
+    },
+    {
+      "id": "truman-champion",
+      "name": "Champion stud barn",
+      "kind": "barn",
+      "use": "horse barn",
+      "material": "frame",
+      "stories": 1,
+      "width": 84,
+      "depth": 28,
+      "x": -8580,
+      "z": -470,
+      "facing": "+z",
+      "paint": "white",
+      "brick": "red",
+      "sign": "",
+      "porch": false,
+      "party": [],
+      "confidence": "sourced",
+      "year": "1900",
+      "steeple": false,
+      "rotation": 0,
+      "facade": {
+        "studBarn": true,
+        "photoMatch": true,
+        "photoSource": "Colored postcard, Trumans Pioneer Stud Farm, 1915 or later (submission 4e6b788f).",
+        "signs": [
+          {
+            "text": "SUFFOLKS",
+            "style": "wallDark",
+            "y": 12.4,
+            "width": 18
+          },
+          {
+            "text": "BELGIANS - PERCHERONS",
+            "style": "wallDark",
+            "y": 8.6,
+            "width": 30
+          }
+        ]
+      },
+      "survivesTo": 2026,
+      "sourceMap": "Mark Rauschert, Nov 2026",
+      "notes": "Location per Mark Rauschert, Nov 2026. The 1918 Good Hope sheet shows this wedge, between the CB&Q Quincy main and the St. Louis branch, open of the farmhouses copied from that sheet. The footprint is an estimate from the illustrated postcard. The painted signs are the postcard, shown from 1900 through 1940. From 1941 the barn stays and the sign comes off. Post-1940 appearance unknown; buildings kept per Mark (some still standing in 2026); signs removed as unverified. survivesTo 2026 records that some of the buildings still stand. Which buildings is not recorded, so the group stays when later years are added. No year after 1970 is in the model. The postcard spelling is Trumans' Pioneer Stud Farm. From the 1920 stop the lettering is SUFFOLKS / BELGIANS - PERCHERONS, from the second, colored postcard (1915 or later). That this is the barn the card letters that way is an estimate; it was the Percheron barn on the first card."
+    },
+    {
+      "id": "truman-office-1915",
+      "name": "Trumans' Pioneer Stud Farm office",
+      "kind": "shed",
+      "use": "farm office",
+      "material": "frame",
+      "stories": 1,
+      "width": 18,
+      "depth": 16,
+      "x": -8600,
+      "z": -350,
+      "facing": "+z",
+      "sign": "",
+      "porch": false,
+      "party": [],
+      "confidence": "estimate",
+      "year": "1915",
+      "steeple": false,
+      "rotation": 0,
+      "facade": {
+        "photoMatch": true,
+        "photoSource": "Colored postcard, Trumans Pioneer Stud Farm, 1915 or later (submission 4e6b788f).",
+        "signs": [
+          {
+            "text": "OFFICE",
+            "style": "wall",
+            "y": 10.2,
+            "width": 7
+          }
+        ]
+      },
+      "sourceMap": "Colored postcard, submission 4e6b788f",
+      "notes": "The small brown one-story building lettered OFFICE in front of the barns on the second, colored postcard (1915 or later). Drawn from the 1920 stop. The brown color is the card's; whether it was painted frame or brick, its size, its spot beside the main barn, and how long it stood are estimates, since the card is an illustration. The OFFICE lettering comes off after 1940 with the farm's other painted signs.",
+      "paint": "depot"
     }
   ],
   "streets": [
@@ -1458,7 +1609,9 @@
   ],
   "remove": [
     "presbyterian-church",
-    "water-standpipe-1889"
+    "water-standpipe-1889",
+    "truman-main",
+    "truman-champion"
   ],
   "streetStyle": {
     "rile": true
