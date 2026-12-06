@@ -104,7 +104,7 @@ body.detail-open { overflow: hidden; }
 #detail-view legend { font-weight: bold; font-size: 14px; margin: 0 0 4px; }
 #act-view { margin-bottom: 12px; }
 
-/* Red circle with the number of drawings ready to review. */
+/* Red circle with the number of drawings ready to review, raised just before the word. */
 .count-badge {
   display: inline-flex;
   align-items: center;
@@ -112,7 +112,9 @@ body.detail-open { overflow: hidden; }
   min-width: 1.4em;
   height: 1.4em;
   padding: 0 0.35em;
-  margin-left: 0.3em;
+  margin-right: 0.25em;
+  position: relative;
+  top: -0.55em;
   border-radius: 999px;
   background: #c62828;
   color: #fff;
