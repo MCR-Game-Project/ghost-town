@@ -10,10 +10,11 @@ Cloudflare Pages Functions in `functions/` (shared code in `server/` and
   anonymous, email, building + street address + year/era + note per photo, Turnstile bot check).
   Every photo is converted in the browser to a JPEG under 250 KB (about 1600
   pixels on the long side) before it is sent. The server accepts only those JPEGs.
-- `https://ghost-town-cbu.pages.dev/admin/`: the submissions table (sort,
+- `https://admin.ustadt.com/admin/` (password sign-in, 4c) or the fallback
+  `https://ghost-town-cbu.pages.dev/admin/` (Google): the submissions table (sort,
   filter, search, statuses, a detail view with Approve, Approve with note and
-  Deny). Works on a phone. Use this pages.dev URL; the public custom domain
-  redirects `/admin` here so Access can sign you in.
+  Deny). Works on a phone. The public custom domain redirects `/admin` to
+  `https://admin.ustadt.com/admin/`.
 - `https://ghost-town-cbu.pages.dev/admin/renderings.html`: the rendering review. Approving a photo opens a
   request to draw the building from it. The queue script posts the before and
   after pictures, and the administrator accepts, rejects, or asks for an
@@ -76,10 +77,12 @@ Ask Mark first.
      Access cannot wrap that host. Do not add it to this application.
      - `ghost-town-cbu.pages.dev` path `admin`
      - `*.ghost-town-cbu.pages.dev` path `admin` (covers preview and deploy aliases)
-     Open the admin at **https://ghost-town-cbu.pages.dev/admin/**. A Pages
-     Function sends any `/admin` request on another host (including the public
-     custom domain) there with a 302, keeping the path and query. Local
-     development (`localhost`, `127.0.0.1`) is not redirected.
+     The Google sign-in admin stays at **https://ghost-town-cbu.pages.dev/admin/**
+     as a fallback. Do **not** add `admin.ustadt.com` to this application (4c).
+     A Pages Function sends any `/admin` request on another host (including the
+     public custom domain) to `https://admin.ustadt.com/admin/` with a 302,
+     keeping the path and query. Local development (`localhost`, `127.0.0.1`)
+     and `*.pages.dev` are not redirected.
    - Login methods: Google only. Session: 24 hours.
    - Policy **Admins**: Action Allow, Include > Emails = **mcr@steinjager.com**.
    - Copy the application's **AUD tag**.
@@ -94,6 +97,42 @@ The admin API checks the Access token itself: the signature, the AUD, the
 issuer, the expiry, and the email (or the service-token Client ID). Even if an
 Access path is missed, or a request reached the custom domain before the
 redirect, the data stays locked.
+
+### 4c. Password sign-in at admin.ustadt.com
+
+The administrator opens **https://admin.ustadt.com** (it goes to
+`/admin/`), signs in with an email and password, and gets every admin page:
+photo submissions, approve / deny, and the rendering review. A good sign-in sets
+a signed cookie (HttpOnly, Secure, SameSite=Lax, 30 days, path `/admin`). The
+cookie, the Google/Access sign-in, and the rendering-queue service token are all
+accepted by every `/admin` page and `/admin/api/*` endpoint. The page also has a
+**Sign out** button.
+
+- Domain: add `admin.ustadt.com` as a custom domain on the `ghost-town-cbu` Pages
+  project, with a **proxied** CNAME `admin` -> `ghost-town-cbu.pages.dev` in the
+  `ustadt.com` zone. It is one level under the apex, so the free Universal SSL
+  certificate covers it. Cloudflare Access must **not** cover this host.
+- Pages variables (Production):
+  - `ADMIN_USER` = the sign-in email (plain text)
+  - `ADMIN_PASSWORD_HASH` = salted PBKDF2-SHA256 hash, **secret** (never the password)
+  - `ADMIN_SESSION_SECRET` = long random text, **secret**
+  Sign-in stays off until all three are set. Changing the password hash or the
+  session secret signs every device out.
+- Make or change the credentials with `node scripts/admin-credentials.mjs`.
+  It reads `ADMIN_USER` and `ADMIN_PASSWORD` from
+  `/workspace/secrets/ghost-town-admin.env`, writes the hash and session secret
+  back to that file, and prints no secret values. To change the password, edit
+  `ADMIN_PASSWORD` in the file, run it again, and set the two secrets in Pages
+  (`wrangler pages secret put ADMIN_PASSWORD_HASH --project-name ghost-town-cbu`,
+  feeding the value from the file on standard input). **Never commit or paste
+  the password, the hash, or the session secret.**
+- Guessing: five wrong tries from one address lock that address for 15 minutes;
+  60 wrong tries in an hour from anywhere pause sign-in for everyone until the
+  hour is up (a cookie that is already signed in keeps working). This uses the
+  `PHOTOS_KV` namespace. Every wrong try also waits about a second.
+- The code is in `server/admin-session.js`, `functions/admin/login.js`,
+  `functions/admin/logout.js` and `functions/admin/_middleware.js`. Test:
+  `npm run test:admin-login`.
 
 ### 4b. Service token for the rendering queue (free, part of Zero Trust Free)
 

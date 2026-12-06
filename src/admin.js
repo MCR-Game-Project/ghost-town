@@ -1,8 +1,10 @@
 const base = import.meta.env.BASE_URL;
+import { goToSignIn, showSignOut } from "./admin-session.js";
 const $ = (id) => document.getElementById(id);
 const PAGE = 50;
 const state = { status: "pending", q: "", sort: "created", dir: "desc", rendering: "", view: "", offset: 0, total: 0, rows: [], open: null };
 let firstLoad = true;
+showSignOut();
 let timer = 0;
 
 const SORT_LABEL = {
@@ -39,6 +41,7 @@ function showError(message) {
 async function getJson(path, options) {
   const response = await fetch(url(path), { cache: "no-store", ...options });
   const data = await response.json().catch(() => ({}));
+  if (response.status === 401) goToSignIn();
   if (!response.ok) throw new Error(data.error || "Something went wrong.");
   return data;
 }

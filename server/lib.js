@@ -1,4 +1,5 @@
 import { stripGps } from "../src/exif-strip.js";
+import { sessionIdentity, passwordLoginConfigured } from "./admin-session.js";
 
 // Shared code for the photo upload Pages Functions.
 // Bindings expected (see docs/photo-upload-setup.md):
@@ -7,6 +8,7 @@ import { stripGps } from "../src/exif-strip.js";
 //   PHOTOS     optional R2 bucket if more space is needed later
 //   TURNSTILE_SITEKEY, TURNSTILE_SECRET   Cloudflare Turnstile keys
 //   ACCESS_TEAM_DOMAIN, ACCESS_AUD, ADMIN_EMAILS   Cloudflare Access check for /admin
+//   ADMIN_USER, ADMIN_PASSWORD_HASH, ADMIN_SESSION_SECRET   password sign-in at admin.ustadt.com (see server/admin-session.js)
 //   SERVICE_TOKEN_IDS   Access service-token Client IDs allowed to use the rendering queue API
 //   TOWN    town key, e.g. "bushnell-il" (optional, defaults to bushnell-il)
 
@@ -345,9 +347,14 @@ export async function adminIdentity(request, env) {
     if (request.headers.get("x-dev-actor") === "service") return { kind: "service", id: "local-test-service.access" };
     return { kind: "person", email: "local-test-admin@example.invalid" };
   }
+  // The password sign-in (admin.ustadt.com) is checked first; Cloudflare Access
+  // (Google, on pages.dev, and the rendering-queue service token) still works.
+  const signedIn = await sessionIdentity(request, env);
+  if (signedIn) return signedIn;
+  const token = request.headers.get("cf-access-jwt-assertion") || cookie(request, "CF_Authorization");
+  if (!token && passwordLoginConfigured(env)) throw new HttpError(401, "Please sign in.");
   const team = (env.ACCESS_TEAM_DOMAIN || "").replace(/^https?:\/\//, "").replace(/\/$/, "");
   if (!team || !env.ACCESS_AUD) throw new HttpError(503, "The admin sign-in is not set up yet.");
-  const token = request.headers.get("cf-access-jwt-assertion") || cookie(request, "CF_Authorization");
   if (!token) throw new HttpError(401, "Please sign in.");
   let keys = certCache.keys;
   let kid = "";

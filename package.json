@@ -15,6 +15,7 @@
     "test:start-year": "node scripts/test-start-year.mjs",
     "test:access": "node scripts/test-access.mjs",
     "test:admin-host": "node scripts/test-admin-host.mjs",
+    "test:admin-login": "node scripts/test-admin-login.mjs",
     "test:address-anon": "node scripts/test-address-anon.mjs",
     "test:photo-year": "node scripts/test-photo-year.mjs",
     "test:photo-migrate": "node scripts/test-photo-migrate.mjs",

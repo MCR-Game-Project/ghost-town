@@ -1,5 +1,5 @@
 // node scripts/test-admin-host.mjs   (npm run test:admin-host)
-import { adminRedirectLocation, adminPageUrl, ADMIN_PAGES_ORIGIN, isLocalAdminHost, isPagesDevHost } from "../server/admin-host.js";
+import { adminRedirectLocation, adminPageUrl, ADMIN_PAGES_ORIGIN, ADMIN_SIGNIN_ORIGIN, isLocalAdminHost, isPagesDevHost, isAdminSignInHost } from "../server/admin-host.js";
 import { onRequest } from "../functions/admin/_middleware.js";
 import { queueSettings, DEFAULT_OURTOWN_URL } from "./queue-settings.mjs";
 import { mkdirSync, writeFileSync, rmSync, readFileSync } from "node:fs";
@@ -28,32 +28,36 @@ stay("https://ghost-town-cbu.pages.dev/admin/renderings.html?status=ready");
 stay("https://abc123.ghost-town-cbu.pages.dev/admin/api/renderings");
 stay("https://preview.pages.dev/admin/");
 
+stay("https://admin.ustadt.com/admin/");
+stay("https://admin.ustadt.com/admin/api/submissions?status=pending");
 goes(
   "https://bushnell.il.ustadt.com/admin",
-  `${ADMIN_PAGES_ORIGIN}/admin`,
+  `${ADMIN_SIGNIN_ORIGIN}/admin`,
 );
 goes(
   "https://bushnell.il.ustadt.com/admin/",
-  `${ADMIN_PAGES_ORIGIN}/admin/`,
+  `${ADMIN_SIGNIN_ORIGIN}/admin/`,
 );
 goes(
   "https://bushnell.il.ustadt.com/admin/renderings.html?status=ready&id=1",
-  `${ADMIN_PAGES_ORIGIN}/admin/renderings.html?status=ready&id=1`,
+  `${ADMIN_SIGNIN_ORIGIN}/admin/renderings.html?status=ready&id=1`,
 );
 goes(
   "https://bushnell.il.ustadt.com/admin/api/submissions?q=bank",
-  `${ADMIN_PAGES_ORIGIN}/admin/api/submissions?q=bank`,
+  `${ADMIN_SIGNIN_ORIGIN}/admin/api/submissions?q=bank`,
 );
-goes("http://ustadt.com/admin/", `${ADMIN_PAGES_ORIGIN}/admin/`);
-goes("https://example.com/admin/api/rendering/x/result", `${ADMIN_PAGES_ORIGIN}/admin/api/rendering/x/result`);
+goes("http://ustadt.com/admin/", `${ADMIN_SIGNIN_ORIGIN}/admin/`);
+goes("https://example.com/admin/api/rendering/x/result", `${ADMIN_SIGNIN_ORIGIN}/admin/api/rendering/x/result`);
 
-check(adminPageUrl("/admin/") === "https://ghost-town-cbu.pages.dev/admin/", "adminPageUrl is the pages.dev admin");
-check(adminPageUrl("admin/renderings.html") === "https://ghost-town-cbu.pages.dev/admin/renderings.html", "adminPageUrl accepts a relative path");
-check(isLocalAdminHost("127.0.0.1") && isPagesDevHost("ghost-town-cbu.pages.dev"), "host helpers agree");
+check(adminPageUrl("/admin/") === "https://admin.ustadt.com/admin/", "adminPageUrl is the admin.ustadt.com admin");
+check(adminPageUrl("admin/renderings.html") === "https://admin.ustadt.com/admin/renderings.html", "adminPageUrl accepts a relative path");
+check(isLocalAdminHost("127.0.0.1") && isPagesDevHost("ghost-town-cbu.pages.dev") && isAdminSignInHost("Admin.Ustadt.com") && !isAdminSignInHost("bushnell.il.ustadt.com"), "host helpers agree");
+check(ADMIN_PAGES_ORIGIN === "https://ghost-town-cbu.pages.dev", "the pages.dev fallback origin is unchanged");
 
-async function middleware(url) {
+async function middleware(url, env = { DEV_ADMIN_BYPASS: "1" }) {
   let nextCalled = false;
   const response = await onRequest({
+    env,
     request: new Request(url),
     next: async () => {
       nextCalled = true;
@@ -66,7 +70,7 @@ async function middleware(url) {
 const bounced = await middleware("https://bushnell.il.ustadt.com/admin/renderings.html?status=ready");
 check(bounced.response.status === 302 && bounced.nextCalled === false, "middleware returns 302 and does not fall through");
 check(
-  bounced.response.headers.get("location") === `${ADMIN_PAGES_ORIGIN}/admin/renderings.html?status=ready`,
+  bounced.response.headers.get("location") === `${ADMIN_SIGNIN_ORIGIN}/admin/renderings.html?status=ready`,
   "middleware Location keeps the path and query",
 );
 
