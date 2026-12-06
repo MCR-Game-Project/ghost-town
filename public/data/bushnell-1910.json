@@ -1260,6 +1260,46 @@
       "year": "c. 1910",
       "sourceMap": "February 1912 Sanborn sheet 3",
       "notes": "The February 1912 Sanborn sheet 3 labels a two-story HOTEL ANNEX behind the east half of the Hotel Alexander street front, between the dining-room wing and the rear of the Hendee store. It does not appear on the March 1906 sheet 3, so it is added at the 1910 stop (the 1910 file already uses the 1912 sheet for later buildings). Width 28 feet and depth 32 feet are estimates from that sheet, set against the 40-foot front and the 36-foot dining wing so the three footprints meet without overlap. Mark says this two-story annex remains today after Gene Hoyle demolished the three-story front in 1979; it is kept from 1980 through 2020."
+    },
+    {
+      "id": "brant-co-1912",
+      "name": "J. M. Brant Company",
+      "kind": "factory",
+      "use": "implement warehouse",
+      "material": "brick",
+      "stories": 1,
+      "width": 104,
+      "depth": 178,
+      "x": -1439,
+      "z": 280,
+      "facing": "-z",
+      "brick": "soft",
+      "paint": "cream",
+      "sign": "J. M. BRANT COMPANY",
+      "porch": false,
+      "party": [],
+      "confidence": "sourced",
+      "year": "c. 1910",
+      "steeple": false,
+      "rotation": 0,
+      "facade": {
+        "photoMatch": true,
+        "brantCo": true,
+        "photoSource": "Real-photo postcard of the John M. Brant Company, Bushnell (submission b501da19, credited to Mark Rauschert; contributor's date 1930s).",
+        "signs": [
+          {
+            "text": "JOHN M. BRANT COMPANY",
+            "sub": "ENGINES. THRESHERS. SUPPLIES.",
+            "style": "board",
+            "y": 31,
+            "along": -6.7,
+            "width": 40,
+            "height": 17
+          }
+        ]
+      },
+      "sourceMap": "February 1912 Sanborn sheet 2; March 1906 sheet 1; 1907 Historical Encyclopedia of Illinois; postcard b501da19",
+      "notes": "J. M. Brant Co., Heavy Agricultural Implement Warehouse and Repair Shop, 201 W. Main. The February 1912 Sanborn sheet 2 draws a large brick building here with the office, vault, machine shop, and traveling crane, on lots 209 to 214 of block 88, with the 40,000-gallon iron standpipe at its west end. The March 1906 sheet 1 shows the same lots with only small sheds and threshing-machine buildings, so the brick building was put up between 1906 and 1912 and is shown from the 1910 stop. The build year is an estimate. The 1907 Historical Encyclopedia of Illinois says John M. Brant opened a shop and sales room in Bushnell in 1899 and sold engines, threshers, clover hullers, sowing machines, and well drillers, with fifteen men. The front is drawn from the contributor's real-photo postcard (submission b501da19, credited to Mark Rauschert, dated by the contributor to the 1930s): a brick front stepped in four heights, the board JOHN M. BRANT COMPANY / ENGINES. THRESHERS. SUPPLIES. over a wide door with a half-timbered transom, a small arched door, a shop window under a canopy at the left, and a wide show window at the right. Estimates: the front width (104 feet, from the Sanborn lots), the depth (178 feet, the parcel), the wall heights (26 feet, stepping up to 41, scaled from the postcard against that width), the flat roof and skylight, the brick color, and the missing BUSHNELL ILLINOIS line under the main board (the postcard has it; it is left off here). The Cottage House and the small frame shops that shared the block in 1906 and 1912 are not drawn. The firm still issued catalogs in 1928 and was named in a 1936 federal bill; no demolition was found, so the building stays through 2020. Today a large industrial building with several roofs stands on the parcel (county assessor class 0080; ESRI aerial). Whether that is this building, enlarged, or a replacement is not known."
     }
   ],
   "streetStyle": {

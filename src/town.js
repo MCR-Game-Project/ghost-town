@@ -1554,6 +1554,84 @@ export function buildTown(data, scene) {
     return wall + 12;
   };
 
+  // J. M. Brant Co., 201 W. Main: the brick implement warehouse in the colored-in postcard
+  // (submission b501da19). One tall story, a stepped front wall with the firm's board over
+  // a big arched-timber door, a small arched door, a left shop window under a canopy, and a
+  // wide show window at the right. Heights are read off the postcard against a 104-foot
+  // front from the 1912 Sanborn sheet, so they are estimates.
+  const addBrantCo = (b) => {
+    const body = brickOf(b);
+    const W = b.width;
+    const D = b.depth;
+    const wallH = 26;
+    const fz = D / 2 + 0.1;
+    const t = 1.6;
+    const left = -W / 2;
+    // Body and flat roof, set back one front-wall thickness so the front slabs never share a face.
+    box(body, 0, wallH / 2, -t / 2, W, wallH, D - t);
+    box(mats.roofDark, 0, wallH + 0.25, -t / 2, W - 0.4, 0.5, D - t - 0.4);
+    // Front wall in four steps (left to right as seen from the street).
+    const cuts = [0, 0.215, 0.657, 0.924, 1];
+    const heights = [27, 41, 31, 26];
+    for (let i = 0; i < 4; i++) {
+      const x0 = left + cuts[i] * W;
+      const x1 = left + cuts[i + 1] * W;
+      const h = heights[i];
+      box(body, (x0 + x1) / 2, h / 2, D / 2 - t / 2, x1 - x0, h, t);
+      box(mats.stone, (x0 + x1) / 2, h + 0.3, D / 2 - t / 2, x1 - x0 + 0.3, 0.6, t + 0.5);
+    }
+    // Side and rear parapet cap.
+    for (const sd of [-1, 1]) box(mats.stone, sd * (W / 2 - 0.1), wallH + 0.3, -t / 2, 0.8, 0.6, D - t);
+    box(mats.stone, 0, wallH + 0.3, -D / 2 + 0.4, W, 0.6, 0.8);
+    // Stone band over the openings.
+    box(mats.stone, 0, 15, fz, W - 0.2, 1.3, 0.4);
+    // Left bay: shop window with a canopy and a transom row above it.
+    const bx0 = left + 0.012 * W;
+    const bx1 = left + 0.174 * W;
+    const bc = (bx0 + bx1) / 2;
+    box(mats.reveal, bc, 5.8, fz, bx1 - bx0, 11.6, 0.2);
+    box(mats.trimDark, bc, 12.2, fz + 1.6, bx1 - bx0 + 0.8, 0.5, 3.6);
+    box(mats.glass, bc, 13.7, fz + 0.05, bx1 - bx0 - 1, 2.6, 0.2);
+    for (let k = 0; k <= 3; k++) box(mats.trimDark, bx0 + 0.5 + k * ((bx1 - bx0 - 1) / 3), 13.7, fz + 0.12, 0.25, 2.8, 0.15);
+    // Center: wide door opening with a half-timbered transom.
+    const cx0 = left + 0.31 * W;
+    const cx1 = left + 0.51 * W;
+    const cc = (cx0 + cx1) / 2;
+    box(mats.reveal, cc, 6.0, fz, cx1 - cx0, 12.0, 0.2);
+    box(mats.trim, cc, 13.4, fz + 0.02, cx1 - cx0, 2.8, 0.2);
+    for (const px of [cx0, cc, cx1]) box(mats.trimDark, px, 13.4, fz + 0.16, 0.5, 2.8, 0.2);
+    for (const [ax, bxx] of [[cx0, cc], [cc, cx1]]) {
+      const len = Math.hypot(bxx - ax, 2.6);
+      const br = new THREE.BoxGeometry(len, 0.35, 0.15);
+      br.rotateZ(Math.atan2(2.6, bxx - ax));
+      br.translate((ax + bxx) / 2, 13.4, fz + 0.2);
+      br.applyMatrix4(buildingMatrix);
+      put(mats.trimDark, br);
+    }
+    box(mats.trimDark, cc, 12.15, fz + 0.18, cx1 - cx0, 0.4, 0.2);
+    // Small arched door.
+    const dx0 = left + 0.566 * W;
+    const dx1 = left + 0.614 * W;
+    const dc = (dx0 + dx1) / 2;
+    box(mats.reveal, dc, 3.8, fz, dx1 - dx0, 7.6, 0.2);
+    archHood(mats.stone, dc, 7.6, fz + 0.1, dx1 - dx0 + 0.6, 1.6, "z");
+    // Right: wide show window in a dark frame, with a row of transom lights.
+    const wx0 = left + 0.68 * W;
+    const wx1 = left + 0.99 * W;
+    const wc = (wx0 + wx1) / 2;
+    box(mats.trimDark, wc, 7.4, fz, wx1 - wx0 + 0.8, 12.4, 0.2);
+    box(mats.glassShop, wc, 7.2, fz + 0.1, wx1 - wx0 - 0.4, 11.6, 0.2);
+    const panes = 7;
+    for (let k = 0; k <= panes; k++) box(mats.trimDark, wx0 + 0.2 + k * ((wx1 - wx0 - 0.4) / panes), 7.2, fz + 0.2, 0.3, 11.6, 0.15);
+    box(mats.trimDark, wc, 11.4, fz + 0.2, wx1 - wx0, 0.35, 0.15);
+    // Skylight monitor on the roof behind the lower front step (glass is seen in the postcard).
+    box(mats.trimDark, W * 0.22, wallH + 2.4, 18, 22, 4.4, 62);
+    box(mats.glass, W * 0.22, wallH + 2.6, 18, 22.4, 3.2, 62.4);
+    box(mats.roofDark, W * 0.22, wallH + 4.8, 18, 23, 0.5, 63);
+    signFor(b, 30);
+    return 42;
+  };
+
   const addHoseTower = (b) => {
     const body = mats.brick.red;
     box(body, 0, 6, 0, b.width, 12, b.depth);
@@ -7396,6 +7474,7 @@ export function buildTown(data, scene) {
     else if (b.id === "junction-depot") height = addJunctionDepot(b);
     else if (b.id === "hurst-crossing-shanty") height = addCrossingShanty(b);
     else if (b.facade?.studBarn) height = addStudBarn(b);
+    else if (b.facade?.brantCo) height = addBrantCo(b);
     else if (b.facade?.hoseTower) height = addHoseTower(b);
     else if (b.facade?.standpipe1889) height = addStandpipe1889(b);
     else if (b.facade?.waterTower1914) height = addWaterTower1914(b);
