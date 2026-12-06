@@ -266,8 +266,11 @@ async function decide(action, needNote) {
 async function refreshBadge() {
   try {
     const data = await getJson("admin/api/renderings?status=ready");
-    const n = data.tally.ready + data.tally.requested;
-    $("render-badge").textContent = n ? `(${data.tally.ready} to review, ${data.tally.requested} waiting)` : "";
+    const n = data.tally.ready;
+    const badge = $("render-badge");
+    badge.textContent = n ? String(n) : "";
+    badge.className = n ? "count-badge" : "";
+    badge.title = n ? `${n} to review` : "";
   } catch {
     // The badge is only a convenience.
   }
