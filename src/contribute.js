@@ -12,6 +12,9 @@ let config = { maxBytes: TARGET_BYTES, startBatch: 10, termsVersion: "" };
 let turnstileToken = "";
 let converting = false;
 let chosen = []; // { jpeg, row }
+let followQueue = [];
+let followIndex = 0;
+let followCtx = null;
 
 function showError(message) {
   $("error").textContent = message;
@@ -34,7 +37,7 @@ function fillSelect(select, filter, selected) {
   select.replaceChildren();
   const first = new Option("Choose the building…", "");
   select.add(first);
-  select.add(new Option("I'm not sure which building (describe it in the note)", "unknown"));
+  select.add(new Option("I'm not sure which building", "unknown"));
   for (const b of buildings) {
     const text = b.search || b.label.toLowerCase();
     if (words.length && !words.every((w) => text.includes(w)) && b.id !== selected) continue;
@@ -47,11 +50,10 @@ function syncAddress(row) {
   const select = row.querySelector("select.building");
   const input = row.querySelector("input.address");
   const need = row.querySelector(".addr-need");
-  if (!select || !input || !need) return;
-  const known = select.value && select.value !== "unknown";
+  if (!select || !input) return;
+  if (need) need.textContent = "";
+  input.setAttribute("aria-required", "false");
   const found = buildings.find((b) => b.id === select.value);
-  need.textContent = known ? "(optional if we already know the building)" : "(needed unless you pick a known building)";
-  input.setAttribute("aria-required", known ? "false" : "true");
   if (found?.address && (input.value === "" || input.dataset.prefilled === "1")) {
     input.value = found.address;
     input.dataset.prefilled = "1";
@@ -72,21 +74,41 @@ function photoRow(file, index, defaults) {
   const name = document.createElement("p");
   name.className = "fname";
   name.textContent = `${index + 1}. ${file.name} — shrinking to a 250 KB JPEG…`;
+
+  const addressLabel = document.createElement("label");
+  addressLabel.className = "field";
+  addressLabel.append("Street address, if you know it");
+  const addressNeed = document.createElement("span");
+  addressNeed.className = "addr-need";
+  addressLabel.append(" ", addressNeed);
+  const address = document.createElement("input");
+  address.type = "text";
+  address.maxLength = 120;
+  address.className = "address";
+  address.autocomplete = "street-address";
+  address.placeholder = "e.g. 123 E Main St";
+  address.setAttribute("aria-label", "Street address, if you know it");
+  const addressHint = document.createElement("span");
+  addressHint.className = "hint";
+  addressHint.textContent = `Town: ${place.town}, ${place.state}. This is the most helpful thing you can add.`;
+  addressLabel.append(address, addressHint);
+
   const searchLabel = document.createElement("label");
   searchLabel.className = "field";
-  searchLabel.textContent = "Building";
+  searchLabel.append("Building, if you know it");
   const search = document.createElement("input");
   search.type = "search";
   search.placeholder = "Type to narrow the list, e.g. bank, church, Main";
   const select = document.createElement("select");
   select.className = "building";
-  select.setAttribute("aria-label", "Building");
+  select.setAttribute("aria-label", "Building, if you know it");
   fillSelect(select, "", defaults.building);
   search.addEventListener("input", () => {
     fillSelect(select, search.value, select.value);
     syncAddress(li);
   });
   searchLabel.append(search, select);
+
   const yearLabel = document.createElement("label");
   yearLabel.className = "field";
   yearLabel.textContent = "Year or era (if you know it)";
@@ -101,10 +123,11 @@ function photoRow(file, index, defaults) {
   yearHint.className = "hint year-hint";
   yearHint.textContent = "For an inside photo, the year puts it in the scrapbook. If you do not know it, it will be kept under Year unknown.";
   yearLabel.append(yearHint);
+
   const viewField = document.createElement("fieldset");
   viewField.className = "choices photo-view";
   const viewLegend = document.createElement("legend");
-  viewLegend.textContent = "Where was this photo taken?";
+  viewLegend.textContent = "Where was this photo taken? (if you know it)";
   const outside = document.createElement("label");
   const outsideIn = document.createElement("input");
   outsideIn.type = "radio";
@@ -119,24 +142,11 @@ function photoRow(file, index, defaults) {
   insideIn.value = "interior";
   insideIn.className = "view-inside";
   inside.append(insideIn, " Inside the building");
-  viewField.append(viewLegend, outside, inside);
-  const addressLabel = document.createElement("label");
-  addressLabel.className = "field";
-  addressLabel.append("Street address");
-  const addressNeed = document.createElement("span");
-  addressNeed.className = "addr-need";
-  addressLabel.append(" ", addressNeed);
-  const address = document.createElement("input");
-  address.type = "text";
-  address.maxLength = 120;
-  address.className = "address";
-  address.autocomplete = "street-address";
-  address.placeholder = "e.g. 123 E Main St";
-  address.setAttribute("aria-label", "Street address");
-  const addressHint = document.createElement("span");
-  addressHint.className = "hint";
-  addressHint.textContent = `Town: ${place.town}, ${place.state}. You only need the street address.`;
-  addressLabel.append(address, addressHint);
+  const viewHint = document.createElement("span");
+  viewHint.className = "hint";
+  viewHint.textContent = "If you skip this, we'll treat it as a photo of the outside.";
+  viewField.append(viewLegend, outside, inside, viewHint);
+
   const noteLabel = document.createElement("label");
   noteLabel.className = "field";
   noteLabel.textContent = "Note or description";
@@ -146,7 +156,8 @@ function photoRow(file, index, defaults) {
   note.className = "note";
   note.placeholder = "Who took it, what it shows, where it came from…";
   noteLabel.append(note);
-  fields.append(name, searchLabel, yearLabel, viewField, addressLabel, noteLabel);
+
+  fields.append(name, addressLabel, searchLabel, yearLabel, viewField, noteLabel);
   li.append(thumb, fields);
   select.addEventListener("change", () => {
     syncAddress(li);
@@ -195,7 +206,7 @@ async function onFiles() {
       const result = await toUploadJpeg(file);
       const kb = Math.max(1, Math.round(result.bytes / 1024));
       setThumb(row, result.blob, `${i + 1}. ${file.name} — ${kb} KB JPEG, ${result.width}×${result.height}`);
-      chosen.push({ jpeg: result.blob, row });
+      chosen.push({ jpeg: result.blob, row, name: file.name });
     } catch (error) {
       row.querySelector(".thumb").textContent = "Could not use this photo";
       row.querySelector(".fname").textContent = `${i + 1}. ${file.name} — ${error.message}`;
@@ -224,25 +235,33 @@ async function api(path, options) {
   return data;
 }
 
+function photoMeta(row) {
+  const select = row.querySelector("select.building");
+  const buildingId = select.value || "unknown";
+  const known = Boolean(select.value && select.value !== "unknown");
+  return {
+    buildingId,
+    buildingName: known ? (select.selectedOptions[0]?.textContent || select.value) : "",
+    year: row.querySelector("input.year").value.trim(),
+    address: row.querySelector("input.address").value.trim(),
+    view: row.querySelector("input[type=radio][name^='view-']:checked")?.value || "exterior",
+    note: row.querySelector("textarea.note").value.trim(),
+  };
+}
+
+function needsFollowUp(meta) {
+  return !meta.address || !meta.year || !meta.buildingId || meta.buildingId === "unknown";
+}
+
+function thumbUrlOf(item) {
+  return item.row?.querySelector(".thumb img")?.src || (item.jpeg ? URL.createObjectURL(item.jpeg) : "");
+}
+
 async function send(event) {
   event.preventDefault();
   showError("");
   if (converting) return showError("Please wait until the photos have been shrunk to JPEG.");
   if (!chosen.length) return showError("Please choose at least one photo.");
-  for (const [i, item] of chosen.entries()) {
-    const building = item.row.querySelector("select.building").value;
-    if (!building) return showError(`Please choose the building for photo ${i + 1}.`);
-    if (building === "unknown" && !item.row.querySelector("textarea.note").value.trim()) {
-      return showError(`Photo ${i + 1}: please describe where the building was in the note.`);
-    }
-    const address = item.row.querySelector("input.address").value.trim();
-    if (building === "unknown" && !address) {
-      return showError(`Photo ${i + 1}: please enter the street address where the photo was taken, e.g. 123 E Main St.`);
-    }
-    if (!item.row.querySelector("input[type=radio][name^='view-']:checked")) {
-      return showError(`Photo ${i + 1}: please choose whether the photo was taken inside or outside the building.`);
-    }
-  }
   if (form.credit.value === "name" && !$("credit-name").value.trim()) {
     return showError("Please enter your name as it should appear, or choose anonymous.");
   }
@@ -268,25 +287,33 @@ async function send(event) {
         turnstileToken,
       }),
     });
-    let sent = 0;
+    const received = [];
+    const failed = [];
     for (const [i, item] of chosen.entries()) {
       const line = addProgress(`Photo ${i + 1}: sending…`);
-      const select = item.row.querySelector("select.building");
+      const meta = photoMeta(item.row);
       const body = new FormData();
       body.append("key", batch.key);
-      body.append("building_id", select.value);
-      body.append("building_name", select.selectedOptions[0]?.textContent || select.value);
-      body.append("year", item.row.querySelector("input.year").value.trim());
-      body.append("address", item.row.querySelector("input.address").value.trim());
-      body.append("view", item.row.querySelector("input[type=radio][name^='view-']:checked")?.value || "");
-      body.append("note", item.row.querySelector("textarea.note").value.trim());
+      body.append("building_id", meta.buildingId);
+      body.append("building_name", meta.buildingName);
+      body.append("year", meta.year);
+      body.append("address", meta.address);
+      body.append("view", meta.view);
+      body.append("note", meta.note);
       body.append("photo", item.jpeg, "photo.jpg");
       try {
-        await api(`${base}api/batch/${batch.batchId}/photo`, { method: "POST", body });
-        line.textContent = `Photo ${i + 1}: sent.`;
-        sent += 1;
+        const result = await api(`${base}api/batch/${batch.batchId}/photo`, { method: "POST", body });
+        line.textContent = `Photo ${i + 1}: received.`;
+        received.push({
+          id: result.id,
+          number: i + 1,
+          name: item.name || `Photo ${i + 1}`,
+          meta,
+          thumbUrl: thumbUrlOf(item),
+        });
       } catch (error) {
-        line.textContent = `Photo ${i + 1}: ${error.message}`;
+        line.textContent = `Photo ${i + 1}: could not be sent. ${error.message}`;
+        failed.push({ number: i + 1, name: item.name || `Photo ${i + 1}`, message: error.message });
       }
     }
     await api(`${base}api/batch/${batch.batchId}/finish`, {
@@ -295,18 +322,213 @@ async function send(event) {
       body: JSON.stringify({ key: batch.key }),
     });
     const link = new URL(`${base}contribute.html?batch=${batch.batchId}&key=${batch.key}`, location.href).href;
-    form.hidden = true;
-    $("done").hidden = false;
-    $("done-text").textContent = `${sent} photo${sent === 1 ? " was" : "s were"} sent for review. Nothing shows on the site until an administrator approves it.`;
-    $("status-link").href = link;
-    $("status-link").textContent = link;
-    window.scrollTo(0, 0);
+    showBatchResult({ received, failed, link, batchId: batch.batchId, key: batch.key });
   } catch (error) {
     showError(error.message);
     button.disabled = false;
     window.turnstile?.reset();
     turnstileToken = "";
   }
+}
+
+function showBatchResult({ received, failed, link, batchId, key }) {
+  form.hidden = true;
+  const result = $("result");
+  result.hidden = false;
+  const sent = received.length;
+  const parts = [];
+  if (sent) {
+    parts.push(`${sent} photo${sent === 1 ? " was" : "s were"} received and ${sent === 1 ? "is" : "are"} waiting for review.`);
+  } else {
+    parts.push("None of the photos arrived.");
+  }
+  if (failed.length) {
+    parts.push(`${failed.length} could not be sent.`);
+  }
+  $("result-text").textContent = parts.join(" ");
+  const listEl = $("result-list");
+  listEl.replaceChildren();
+  for (const item of failed) {
+    const li = document.createElement("li");
+    li.textContent = `Photo ${item.number} (${item.name}): ${item.message}`;
+    listEl.append(li);
+  }
+  if (sent) {
+    $("result-link-wrap").hidden = false;
+    $("result-link").href = link;
+    $("result-link").textContent = link;
+    $("status-link").href = link;
+    $("status-link").textContent = link;
+    $("done-text").textContent = `${sent} photo${sent === 1 ? " was" : "s were"} sent for review. Nothing shows on the site until an administrator approves it.`;
+    const missing = received.filter((item) => needsFollowUp(item.meta));
+    if (missing.length) startFollowUp(missing, { batchId, key, link });
+    else $("done").hidden = false;
+  } else {
+    $("result-link-wrap").hidden = true;
+    $("send").disabled = false;
+    form.hidden = false;
+    window.turnstile?.reset();
+    turnstileToken = "";
+  }
+  window.scrollTo(0, 0);
+}
+
+function showFollowError(message) {
+  $("follow-error").textContent = message;
+  $("follow-error").hidden = !message;
+}
+
+function startFollowUp(items, ctx) {
+  followQueue = items;
+  followIndex = 0;
+  followCtx = ctx;
+  $("follow-up").hidden = false;
+  renderFollowCard();
+}
+
+function renderFollowCard() {
+  const item = followQueue[followIndex];
+  const total = followQueue.length;
+  const last = followIndex === total - 1;
+  $("follow-step").textContent = `Photo ${followIndex + 1} of ${total} that still need a few details.`;
+  $("follow-save").textContent = last ? "Save" : "Save & next";
+  $("follow-save").disabled = false;
+  $("follow-skip").disabled = false;
+  showFollowError("");
+
+  const card = $("follow-card");
+  card.replaceChildren();
+  const wrap = document.createElement("div");
+  wrap.className = "photo";
+  const thumb = document.createElement("div");
+  thumb.className = "thumb";
+  if (item.thumbUrl) {
+    const img = document.createElement("img");
+    img.alt = "";
+    img.src = item.thumbUrl;
+    thumb.append(img);
+  } else {
+    thumb.textContent = `Photo ${item.number}`;
+  }
+  const fields = document.createElement("div");
+  fields.className = "fields";
+  const name = document.createElement("p");
+  name.className = "fname";
+  name.textContent = `Photo ${item.number}. ${item.name}`;
+  fields.append(name);
+
+  const meta = item.meta;
+  if (!meta.address) {
+    const addressLabel = document.createElement("label");
+    addressLabel.className = "field";
+    addressLabel.append("Street address, if you know it");
+    const address = document.createElement("input");
+    address.type = "text";
+    address.maxLength = 120;
+    address.className = "address";
+    address.autocomplete = "street-address";
+    address.placeholder = "e.g. 123 E Main St";
+    address.setAttribute("aria-label", "Street address, if you know it");
+    const addressHint = document.createElement("span");
+    addressHint.className = "hint";
+    addressHint.textContent = `Town: ${place.town}, ${place.state}. This is the most helpful thing you can add.`;
+    addressLabel.append(address, addressHint);
+    fields.append(addressLabel);
+  }
+  if (!meta.buildingId || meta.buildingId === "unknown") {
+    const searchLabel = document.createElement("label");
+    searchLabel.className = "field";
+    searchLabel.append("Building, if you know it");
+    const search = document.createElement("input");
+    search.type = "search";
+    search.placeholder = "Type to narrow the list, e.g. bank, church, Main";
+    const select = document.createElement("select");
+    select.className = "building";
+    select.setAttribute("aria-label", "Building, if you know it");
+    fillSelect(select, "", "");
+    search.addEventListener("input", () => fillSelect(select, search.value, select.value));
+    select.addEventListener("change", () => {
+      const addressInput = card.querySelector("input.address");
+      if (!addressInput) return;
+      const found = buildings.find((b) => b.id === select.value);
+      if (found?.address && (addressInput.value === "" || addressInput.dataset.prefilled === "1")) {
+        addressInput.value = found.address;
+        addressInput.dataset.prefilled = "1";
+      }
+    });
+    searchLabel.append(search, select);
+    fields.append(searchLabel);
+  }
+  if (!meta.year) {
+    const yearLabel = document.createElement("label");
+    yearLabel.className = "field";
+    yearLabel.textContent = "Year or era (if you know it)";
+    const year = document.createElement("input");
+    year.type = "text";
+    year.maxLength = 40;
+    year.className = "year";
+    year.placeholder = "e.g. 1905, about 1910, 1920s";
+    yearLabel.append(year);
+    fields.append(yearLabel);
+  }
+
+  wrap.append(thumb, fields);
+  card.append(wrap);
+  const first = card.querySelector("input, select");
+  first?.focus();
+}
+
+async function saveFollow() {
+  const item = followQueue[followIndex];
+  if (!item || !followCtx) return;
+  const card = $("follow-card");
+  const body = { key: followCtx.key };
+  const addressInput = card.querySelector("input.address");
+  const select = card.querySelector("select.building");
+  const yearInput = card.querySelector("input.year");
+  if (addressInput) body.address = addressInput.value.trim();
+  if (select) {
+    body.building_id = select.value || "unknown";
+    body.building_name = (select.value && select.value !== "unknown")
+      ? (select.selectedOptions[0]?.textContent || select.value)
+      : "";
+  }
+  if (yearInput) body.year = yearInput.value.trim();
+  const hasAny = Boolean(body.address || (select && select.value) || body.year);
+  if (!hasAny) {
+    nextFollow();
+    return;
+  }
+  $("follow-save").disabled = true;
+  $("follow-skip").disabled = true;
+  showFollowError("");
+  try {
+    await api(`${base}api/batch/${followCtx.batchId}/photo/${item.id}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    nextFollow();
+  } catch (error) {
+    showFollowError(error.message);
+    $("follow-save").disabled = false;
+    $("follow-skip").disabled = false;
+  }
+}
+
+function skipFollow() {
+  nextFollow();
+}
+
+function nextFollow() {
+  followIndex += 1;
+  if (followIndex >= followQueue.length) {
+    $("follow-up").hidden = true;
+    $("done").hidden = false;
+    $("done").scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
+  renderFollowCard();
 }
 
 async function showStatus(batchId, key) {
@@ -319,7 +541,8 @@ async function showStatus(batchId, key) {
     const ul = document.createElement("ul");
     for (const photo of data.photos) {
       const li = document.createElement("li");
-      li.textContent = `${photo.building}${photo.address ? `, ${photo.address}` : ""}${photo.year ? `, ${photo.year}` : ""}: ${words[photo.status] || photo.status}${photo.note ? `. Note: ${photo.note}` : ""}`;
+      const building = photo.building || "Building not given";
+      li.textContent = `${building}${photo.address ? `, ${photo.address}` : ""}${photo.year ? `, ${photo.year}` : ""}: ${words[photo.status] || photo.status}${photo.note ? `. Note: ${photo.note}` : ""}`;
       ul.append(li);
     }
     const limit = document.createElement("p");
@@ -352,6 +575,8 @@ async function main() {
   creditPreview();
   $("files").addEventListener("change", onFiles);
   $("files").disabled = true;
+  $("follow-save").addEventListener("click", saveFollow);
+  $("follow-skip").addEventListener("click", skipFollow);
   try {
     config = { ...config, ...(await api(`${base}api/config`)) };
   } catch {

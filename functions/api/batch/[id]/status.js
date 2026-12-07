@@ -12,7 +12,7 @@ export const onRequestGet = handle(async ({ request, env, params }) => {
   const contributor = await env.DB.prepare("SELECT batch_size FROM contributors WHERE email = ?").bind(batch.email).first();
   return json({
     photos: rows.results.map((row) => ({
-      building: row.building_name,
+      building: row.building_name || "Building not given",
       year: row.year_text,
       address: row.street_address || "",
       view: row.view || "exterior",

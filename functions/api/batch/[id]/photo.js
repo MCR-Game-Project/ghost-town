@@ -21,16 +21,14 @@ export const onRequestPost = handle(async ({ request, env, params }) => {
   }
   if (batch.uploaded >= batch.planned) throw new HttpError(409, `This batch already has ${batch.planned} photos.`);
 
-  const buildingId = validBuildingId(form.get("building_id"));
+  // Building, address, year, and note are optional. A blank building is stored
+  // as "unknown" with an empty name, the same as "I'm not sure which building."
+  let buildingId = validBuildingId(form.get("building_id"));
+  if (!buildingId) buildingId = "unknown";
   const buildingName = cleanText(form.get("building_name"), 160);
-  if (!buildingId || !buildingName) throw new HttpError(400, "Please choose which building the photo shows.");
   const note = cleanText(form.get("note"), 1500);
-  if (buildingId === "unknown" && !note) throw new HttpError(400, "If you are not sure of the building, please describe where it was in the note.");
   const year = cleanText(form.get("year"), 40);
   const address = cleanText(form.get("address") || form.get("street_address"), 120);
-  if (buildingId === "unknown" && !address) {
-    throw new HttpError(400, "Please enter the street address where this photo was taken, e.g. 123 E Main St.");
-  }
   // Older clients and tests may omit view; those photos are stored as exterior.
   const rawView = form.get("view") ?? form.get("taken");
   const view = rawView == null || String(rawView).trim() === "" ? "exterior" : photoView(rawView);

@@ -70,11 +70,15 @@ function pill(text, kind) {
   return el("span", `pill ${kind}`, text);
 }
 
+function buildingLabel(item) {
+  return (item.building || "").trim() || "Building not given";
+}
+
 function renderRow(item) {
   const tr = el("tr", "row");
   tr.tabIndex = 0;
   tr.setAttribute("role", "button");
-  tr.setAttribute("aria-label", `Open ${item.building}, ${STATUS_WORDS[item.status]}`);
+  tr.setAttribute("aria-label", `Open ${buildingLabel(item)}, ${STATUS_WORDS[item.status]}`);
   if (state.open === item.id) tr.classList.add("selected");
   const img = el("img");
   img.loading = "lazy";
@@ -85,7 +89,7 @@ function renderRow(item) {
   from.title = item.credit;
   tr.append(
     photo,
-    cell("Building", item.building, "c-building"),
+    cell("Building", buildingLabel(item), "c-building"),
     cell("Year", item.year || "—"),
     cell("Address", item.address || "—"),
     cell("Inside or outside", pill(VIEW_WORDS[item.view] || "Outside", item.view === "interior" ? "r-requested" : "approved")),
@@ -158,9 +162,9 @@ function fact(list, term, value) {
 
 function openDetail(item) {
   state.open = item.id;
-  $("detail-title").textContent = item.building;
+  $("detail-title").textContent = buildingLabel(item);
   $("detail-img").src = url(item.imageUrl);
-  $("detail-img").alt = `Photo of ${item.building}`;
+  $("detail-img").alt = `Photo of ${buildingLabel(item)}`;
   $("detail-link").href = url(item.imageUrl);
   const facts = $("detail-facts");
   facts.replaceChildren();

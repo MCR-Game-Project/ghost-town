@@ -24,12 +24,12 @@ check(/form\.credit\.value === "anonymous"|form\.credit\.value === "name"/.test(
 check(!/if\s*\(\s*form\.credit\.value === "anonymous"[\s\S]{0,200}confirm/.test(js), "choosing anonymous does not ask for a second confirmation");
 
 check(/className = "address"/.test(js) && /Street address/.test(js), "each photo has a street address field");
-check(/building === "unknown" && !address/.test(js), "the form requires an address when the building is unknown");
+check(!/building === "unknown" && !address/.test(js), "the form accepts a blank address even when the building is unknown");
 check(/Town: \$\{place\.town\}, \$\{place\.state\}/.test(js), "the form shows the town and state from the town config, not as extra fields");
 
 check(/street_address TEXT/.test(lib) && /street_address TEXT/.test(schema), "new databases include submissions.street_address");
 check(/ALTER TABLE submissions ADD COLUMN street_address TEXT/.test(lib) && /ALTER TABLE submissions ADD COLUMN street_address TEXT/.test(schema), "the safe ALTER TABLE is documented and used by the server");
 check(/PRAGMA table_info\(submissions\)/.test(lib) && /names\.has\("street_address"\)/.test(lib), "the server adds the column only when it is missing");
-check(/buildingId === "unknown" && !address/.test(photo), "the server requires an address when the building is unknown");
+check(!/buildingId === "unknown" && !address/.test(photo), "the server accepts a blank address even when the building is unknown");
 
 process.exit(fail ? 1 : 0);

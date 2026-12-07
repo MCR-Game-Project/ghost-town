@@ -12,9 +12,7 @@
         <p class="eyebrow">Our Town · Bushnell, Illinois</p>
         <h1>Share a photo of Bushnell</h1>
         <p>
-          Old photos help us draw the town the way it really looked. Pick the building your photo shows,
-          or give the street address if you aren't sure, add the year if you know it, and tell us anything you remember. Nothing goes on the site until an
-          administrator has looked at it.
+          Old photos help us draw the town the way it really looked. Add the street address if you know it, and the building or year if you can. You can send the photos first and fill in anything you skipped after. Nothing goes on the site until an administrator has looked at it.
         </p>
         <p><a href="./" id="back">&larr; Back to the walk</a></p>
       </header>
@@ -91,6 +89,28 @@
           <ol id="progress" class="progress" hidden></ol>
         </section>
       </form>
+
+      <section id="result" class="box" hidden>
+        <h2>Your photos</h2>
+        <p id="result-text"></p>
+        <ul id="result-list" class="progress"></ul>
+        <div id="result-link-wrap" hidden>
+          <p>Keep this private link to see how your photos are doing:</p>
+          <p><a id="result-link" href="#"></a></p>
+        </div>
+      </section>
+
+      <section id="follow-up" class="box" hidden>
+        <h2>A few details, if you know them</h2>
+        <p>The photos are already in. The street address helps the most. Skip anything you don't know.</p>
+        <p id="follow-step" class="hint"></p>
+        <div id="follow-card"></div>
+        <p id="follow-error" class="error" role="alert" hidden></p>
+        <div class="follow-actions">
+          <button type="button" id="follow-save">Save &amp; next</button>
+          <button type="button" id="follow-skip" class="secondary">Skip</button>
+        </div>
+      </section>
 
       <section id="done" class="box" hidden>
         <h2>Thank you!</h2>
