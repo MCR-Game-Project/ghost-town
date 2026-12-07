@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <title>Advertisers · Our Town admin</title>
+    <link rel="stylesheet" href="/src/contribute.css" />
+    <link rel="stylesheet" href="/src/admin.css" />
+  </head>
+  <body>
+    <main class="page wide">
+      <header class="head">
+        <p class="eyebrow">Our Town · Administrator</p>
+        <h1>Advertisers</h1>
+        <p id="who">Checking your sign-in…</p>
+        <nav class="tabs" aria-label="Admin pages">
+          <a href="./">Submissions</a>
+          <a href="renderings.html"><span id="render-badge"></span>Renderings</a>
+          <a href="advertisers.html" aria-current="page">Advertisers</a>
+          <a href="../">Back to the walk</a>
+          <form id="signout" class="signout" method="post" action="logout" hidden><button type="submit">Sign out</button></form>
+        </nav>
+        <p class="hint">Each advertiser can be tied to one or more schools. Type in any search box to narrow the list.
+          Searches match any part of the words, and capital letters do not matter.</p>
+      </header>
+      <p id="error" class="notice" role="alert" hidden></p>
+      <p id="setup" class="notice" hidden>The advertiser lists have not been set up in the database yet, so there is nothing to show. Once they are, you can add advertisers and schools here.</p>
+
+      <section class="box" id="report-box">
+        <div class="controls">
+          <label class="field">Town
+            <input id="f-town" type="search" placeholder="Town" maxlength="80" autocomplete="off" />
+          </label>
+          <label class="field">County
+            <input id="f-county" type="search" placeholder="County" maxlength="80" autocomplete="off" />
+          </label>
+          <label class="field">School
+            <input id="f-school" type="search" placeholder="School name" maxlength="80" autocomplete="off" />
+          </label>
+          <label class="field grow">Name, contact or note
+            <input id="f-text" type="search" placeholder="Anything else" maxlength="80" autocomplete="off" />
+          </label>
+          <button id="clear" type="button" class="ghost">Clear</button>
+        </div>
+        <p id="count" class="hint" aria-live="polite"></p>
+        <div class="adv-scroll" tabindex="0" role="region" aria-label="Advertisers report (scrolls sideways)">
+        <table id="adv-table">
+          <thead>
+            <tr>
+              <th scope="col" class="k-logo">Logo</th>
+              <th scope="col" class="k-name" data-sort="name"><button type="button">Advertiser</button></th>
+              <th scope="col" class="k-date" data-sort="signed_up_on"><button type="button">Signed up</button></th>
+              <th scope="col" class="k-bname" data-sort="business_name"><button type="button">Business name</button></th>
+              <th scope="col" class="k-cname" data-sort="contact_name"><button type="button">Contact name</button></th>
+              <th scope="col" class="k-phone">Business phone</th>
+              <th scope="col" class="k-phone">Contact phone</th>
+              <th scope="col" class="k-addr">Business address</th>
+              <th scope="col" class="k-mail">Business email</th>
+              <th scope="col" class="k-mail">Contact email</th>
+              <th scope="col" class="k-notes">Notes</th>
+              <th scope="col" class="k-rate">Rate</th>
+              <th scope="col" class="k-town" data-sort="town"><button type="button">Town</button></th>
+              <th scope="col" class="k-county" data-sort="county"><button type="button">County</button></th>
+              <th scope="col" class="k-schools">Schools</th>
+              <th scope="col" class="k-edit"><span class="sr">Edit</span></th>
+            </tr>
+          </thead>
+          <tbody id="adv-rows"></tbody>
+        </table>
+        </div>
+        <p id="empty" class="hint" hidden>No advertisers match.</p>
+      </section>
+
+      <section class="box" id="adv-form-box">
+        <h2 id="adv-form-title">Add an advertiser</h2>
+        <form id="adv-form" autocomplete="off">
+          <input type="hidden" id="a-id" />
+          <div class="controls">
+            <label class="field grow">Advertiser name
+              <input id="a-name" required maxlength="120" />
+            </label>
+            <label class="field">Date signed up
+              <input id="a-signed_up_on" type="date" />
+            </label>
+            <label class="field">Rate (not decided yet)
+              <input id="a-rate" maxlength="200" />
+            </label>
+          </div>
+          <div class="controls">
+            <label class="field grow">Business name
+              <input id="a-business_name" maxlength="120" />
+            </label>
+            <label class="field grow">Contact name
+              <input id="a-contact_name" maxlength="120" />
+            </label>
+          </div>
+          <div class="controls">
+            <label class="field">Business phone
+              <input id="a-business_phone" type="tel" maxlength="40" />
+            </label>
+            <label class="field">Contact phone
+              <input id="a-contact_phone" type="tel" maxlength="40" />
+            </label>
+            <label class="field grow">Business email
+              <input id="a-business_email" type="email" maxlength="120" />
+            </label>
+            <label class="field grow">Contact email
+              <input id="a-contact_email" type="email" maxlength="120" />
+            </label>
+          </div>
+          <div class="controls">
+            <label class="field grow">Business address
+              <input id="a-business_address" maxlength="200" />
+            </label>
+            <label class="field">Town
+              <input id="a-town" maxlength="80" />
+            </label>
+            <label class="field">County
+              <input id="a-county" maxlength="80" />
+            </label>
+          </div>
+          <label class="field">Notes
+            <textarea id="a-notes" rows="2" maxlength="1000"></textarea>
+          </label>
+          <fieldset class="school-pick">
+            <legend>Schools this advertiser is tied to</legend>
+            <input id="a-school-find" type="search" placeholder="Find a school in this list" maxlength="80" aria-label="Find a school in this list" />
+            <div id="a-schools" class="checks"></div>
+            <p id="a-schools-empty" class="hint" hidden>No schools yet. Add one below first.</p>
+          </fieldset>
+          <div class="actions">
+            <button type="submit" id="a-save">Save advertiser</button>
+            <button type="button" id="a-cancel" class="ghost" hidden>Cancel editing</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="box" id="school-box">
+        <h2 id="school-form-title">Schools</h2>
+        <table id="school-table">
+          <thead>
+            <tr>
+              <th scope="col">School</th>
+              <th scope="col">Town</th>
+              <th scope="col">County</th>
+              <th scope="col">Advertisers</th>
+              <th scope="col"><span class="sr">Edit</span></th>
+            </tr>
+          </thead>
+          <tbody id="school-rows"></tbody>
+        </table>
+        <form id="school-form" autocomplete="off">
+          <h3 id="school-add-title">Add a school</h3>
+          <input type="hidden" id="s-id" />
+          <div class="controls">
+            <label class="field grow">School name
+              <input id="s-name" required maxlength="120" />
+            </label>
+            <label class="field">Town
+              <input id="s-town" maxlength="80" />
+            </label>
+            <label class="field">County
+              <input id="s-county" maxlength="80" />
+            </label>
+          </div>
+          <div class="actions">
+            <button type="submit" id="s-save">Save school</button>
+            <button type="button" id="s-cancel" class="ghost" hidden>Cancel editing</button>
+          </div>
+        </form>
+      </section>
+    </main>
+    <script type="module" src="/src/advertisers.js"></script>
+  </body>
+</html>

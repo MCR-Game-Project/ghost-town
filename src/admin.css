@@ -124,3 +124,54 @@ body.detail-open { overflow: hidden; }
   vertical-align: middle;
   box-sizing: border-box;
 }
+
+/* Advertisers page: every report row is exactly one inch (96px) tall; long text scrolls inside its cell. */
+.adv-scroll { overflow-x: auto; border: 1px solid rgba(109, 75, 50, 0.4); background: var(--cream); }
+#adv-table { table-layout: fixed; width: 2290px; min-width: 100%; font-size: 13.5px; }
+#adv-table thead { position: static; width: auto; height: auto; overflow: visible; clip: auto; display: table-header-group; }
+#adv-table tbody { display: table-row-group; }
+#adv-table tr { display: table-row; }
+#adv-table th, #adv-table td { display: table-cell; }
+#adv-table tbody tr { height: 96px; }
+#adv-table tbody td { height: 96px; padding: 0; border: 0; box-shadow: inset 0 -1px 0 rgba(109, 75, 50, 0.3); vertical-align: top; }
+#adv-table td::before { content: none !important; }
+#adv-table .cell { height: 96px; max-height: 96px; overflow-y: auto; overflow-wrap: anywhere; padding: 6px 8px; line-height: 1.3; }
+#adv-table .cell.mid { display: flex; align-items: center; }
+#adv-table .k-logo { width: 96px; }
+#adv-table .k-name { width: 170px; }
+#adv-table .k-date { width: 100px; }
+#adv-table .k-bname, #adv-table .k-cname { width: 150px; }
+#adv-table .k-phone { width: 120px; }
+#adv-table .k-addr { width: 190px; }
+#adv-table .k-mail { width: 190px; }
+#adv-table .k-notes { width: 220px; }
+#adv-table .k-rate { width: 90px; }
+#adv-table .k-town, #adv-table .k-county { width: 110px; }
+#adv-table .k-schools { width: 200px; }
+#adv-table .k-edit { width: 70px; }
+.logo-slot {
+  width: 80px; height: 80px; margin: 8px; display: grid; place-items: center; text-align: center;
+  border: 1px dashed var(--line); background: #efe5d0; color: #6d4b32; font-size: 11px; line-height: 1.2;
+}
+.school-tag { display: inline-block; margin: 0 4px 3px 0; padding: 1px 7px; border-radius: 10px; background: #e6dcc6; font-size: 12.5px; }
+.example-tag { font-size: 11px; color: #8b1a10; font-weight: bold; }
+.school-pick { margin: 12px 0 0; padding: 8px 10px; border: 1px solid var(--line); }
+.school-pick legend { font-weight: bold; font-size: 14px; padding: 0 4px; }
+.school-pick input[type="search"] { width: 100%; padding: 8px 10px; font: 16px Georgia, serif; border: 1px solid var(--line); border-radius: 4px; background: #fffdf8; margin-bottom: 6px; }
+.checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 12px; max-height: 200px; overflow-y: auto; }
+.checks label { font-size: 14.5px; display: flex; gap: 6px; align-items: baseline; }
+.checks input { width: auto; }
+#school-form { margin-top: 14px; }
+#school-form h3 { margin: 0 0 4px; font-size: 17px; }
+#school-box table, #adv-form-box table { margin-bottom: 4px; }
+@media (max-width: 760px) {
+  #school-table, #school-table thead, #school-table tbody { display: block; }
+  #school-table thead { position: absolute; }
+  #school-table tr { display: block; padding: 6px 0; border-bottom: 1px solid rgba(109, 75, 50, 0.4); }
+  #school-table td { display: inline; padding: 0 8px 0 0; font-size: 14px; }
+  #school-table td:first-child { display: block; font-weight: bold; font-size: 16px; }
+}
+#adv-table th { border-bottom: 0; box-shadow: inset 0 -2px 0 var(--line); vertical-align: bottom; }
+#adv-table .k-edit { width: 84px; }
+#adv-table td button { padding: 6px 12px; font-size: 14px; white-space: nowrap; }
+#adv-table th button { display: inline-block; }
