@@ -187,3 +187,31 @@ body.detail-open { overflow: hidden; }
 #detail-details label.field { display: block; }
 #detail-details input, #detail-details select { display: block; width: 100%; height: auto; margin: 4px 0 0; padding: 9px 10px; font: 16px Georgia, serif; }
 #detail-details #detail-building-search { margin-bottom: 2px; }
+
+/* Photo Directory page */
+#pd-table { table-layout: auto; }
+#pd-table th { vertical-align: bottom; }
+#pd-table td { vertical-align: middle; }
+#pd-table .c-photo { width: 118px; padding: 6px 8px; }
+#pd-table .thumb { all: unset; display: block; cursor: zoom-in; line-height: 0; }
+#pd-table .thumb:focus-visible { outline: 3px solid #e2b04a; }
+#pd-table .thumb img { width: 108px; height: 81px; object-fit: cover; border: 1px solid var(--line); background: #d9c9b0; display: block; }
+#pd-table .pd-email { overflow-wrap: anywhere; }
+#pd-scrim { position: fixed; inset: 0; z-index: 30; background: rgba(20, 12, 6, 0.8); display: grid; place-items: center; padding: 14px; }
+#pd-scrim[hidden] { display: none; }
+#pd-lightbox { margin: 0; max-width: min(1100px, 100%); max-height: 100%; overflow: auto; padding: 12px; background: var(--cream, #f7efdc); border: 1px solid var(--line); position: relative; }
+#pd-lightbox img { display: block; max-width: 100%; max-height: 72vh; margin: 28px auto 8px; object-fit: contain; background: #d9c9b0; }
+#pd-lightbox figcaption { font-size: 15px; margin: 6px 0; overflow-wrap: anywhere; }
+#pd-lightbox .close, #pd-close { position: absolute; top: 10px; right: 12px; padding: 8px 12px; font-size: 15px; }
+@media (max-width: 760px) {
+  #pd-table tr.pd-row {
+    display: grid; grid-template-columns: 96px 1fr; gap: 2px 10px; padding: 10px 6px;
+    border-bottom: 1px solid rgba(109, 75, 50, 0.4);
+  }
+  #pd-table td.c-photo { grid-row: 1 / span 6; width: auto; padding: 0; }
+  #pd-table .thumb img { width: 96px; height: 96px; }
+  #pd-table td:not(.c-photo) { grid-column: 2; }
+  #pd-table td.pd-name { font-size: 16px; }
+  #pd-table td:not(.c-photo):not(.pd-name):empty { display: none; }
+  #pd-table td[data-label="Approved"] { display: none; }
+}
