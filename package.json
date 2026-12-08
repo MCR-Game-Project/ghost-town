@@ -17,6 +17,7 @@
     "test:admin-host": "node scripts/test-admin-host.mjs",
     "test:admin-login": "node scripts/test-admin-login.mjs",
     "test:address-anon": "node scripts/test-address-anon.mjs",
+    "test:year-scrub": "node scripts/test-year-scrub.mjs",
     "test:advertisers": "node scripts/test-advertisers.mjs",
     "test:photo-directory": "node scripts/test-photo-directory.mjs",
     "test:photo-optional": "node scripts/test-photo-optional.mjs",

@@ -5,6 +5,7 @@ import { buildTown } from "./town.js";
 import { ORIENT, platToEnu, worldToPlat } from "./orient.js";
 import { vehicleBand } from "./vehicles.js";
 import { peopleBand } from "./people.js";
+import { disposeObjects } from "./dispose-town.js";
 import { bindPhotoViewer, openBuildingPhotos } from "./photo-album.js";
 
 const params = new URLSearchParams(location.search);
@@ -1348,18 +1349,7 @@ function disposeTown() {
   townUpdate = null;
   const doomed = [...townGroup.children];
   for (const obj of doomed) townGroup.remove(obj);
-  for (const obj of doomed) {
-    obj.traverse((node) => {
-      if (node.geometry) node.geometry.dispose();
-      const list = node.material ? (Array.isArray(node.material) ? node.material : [node.material]) : [];
-      for (const mat of list) {
-        for (const key of ["map", "normalMap", "roughnessMap", "emissiveMap"]) {
-          if (mat[key]) mat[key].dispose();
-        }
-        mat.dispose();
-      }
-    });
-  }
+  disposeObjects(doomed);
 }
 
 function mountTown(builtYear, sliderYear = builtYear) {
