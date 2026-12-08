@@ -54,17 +54,30 @@ ok(lines[2].includes("\"Zed, \"\"The\"\" Donor\"") && lines[2].includes(",zed@ex
 ok(csvCell("=HYPERLINK(\"x\")").startsWith("\"'=") && csvCell("+1") === "'+1" && csvCell("@x") === "'@x" && csvCell("plain") === "plain", "text that could run as a spreadsheet formula is defused");
 ok(toCsv([]).trim() === `\ufeff${CSV_COLUMNS.join(",")}`.trim(), "empty export is just the header");
 
-// ---- the query: approved only, with donor and email, no writes ----
+// ---- the query: approved photos whose drawing is accepted, with donor and email, no writes ----
 const sqlite = new DatabaseSync(":memory:");
 sqlite.exec(`CREATE TABLE batches (id TEXT PRIMARY KEY, email TEXT NOT NULL, credit_name TEXT);
  CREATE TABLE submissions (id TEXT PRIMARY KEY, batch_id TEXT NOT NULL, town TEXT NOT NULL, building_id TEXT NOT NULL, building_name TEXT NOT NULL,
    year_text TEXT, street_address TEXT, view TEXT DEFAULT 'exterior', status TEXT NOT NULL DEFAULT 'pending', decided_at TEXT, created_at TEXT NOT NULL);
  INSERT INTO batches VALUES ('b1','donor1@example.test','Pat Example'), ('b2','donor2@example.test',NULL);
+ CREATE TABLE renderings (id TEXT PRIMARY KEY, submission_id TEXT NOT NULL, status TEXT NOT NULL);
  INSERT INTO submissions VALUES
   ('s1','b1','bushnell-il','bank-1','First Bank','1900','1 Main','exterior','approved','2026-03-02T00:00:00Z','2026-03-01T00:00:00Z'),
   ('s2','b2','bushnell-il','unknown','','1920',NULL,'interior','approved','2026-03-03T00:00:00Z','2026-03-02T00:00:00Z'),
   ('s3','b1','bushnell-il','bank-1','First Bank',NULL,NULL,'exterior','pending',NULL,'2026-03-04T00:00:00Z'),
-  ('s4','b1','bushnell-il','bank-1','First Bank',NULL,NULL,'exterior','denied','2026-03-05T00:00:00Z','2026-03-05T00:00:00Z');`);
+  ('s4','b1','bushnell-il','bank-1','First Bank',NULL,NULL,'exterior','denied','2026-03-05T00:00:00Z','2026-03-05T00:00:00Z'),
+  ('s5','b1','bushnell-il','hotel-1','Grand Hotel',NULL,NULL,'exterior','approved','2026-03-06T00:00:00Z','2026-03-06T00:00:00Z'),
+  ('s6','b1','bushnell-il','depot-1','Depot',NULL,NULL,'exterior','approved','2026-03-07T00:00:00Z','2026-03-07T00:00:00Z'),
+  ('s7','b1','bushnell-il','mill-1','Mill',NULL,NULL,'exterior','approved','2026-03-08T00:00:00Z','2026-03-08T00:00:00Z'),
+  ('s8','b1','bushnell-il','barn-1','Barn',NULL,NULL,'exterior','approved','2026-03-09T00:00:00Z','2026-03-09T00:00:00Z');
+ INSERT INTO renderings VALUES
+  ('r1','s1','accepted'),
+  ('r5','s5','ready'),
+  ('r6','s6','requested'),
+  ('r7','s7','rejected'),
+  ('r3','s3','accepted'),
+  ('r8a','s8','accepted'), ('r8b','s8','accepted');
+ `);
 const seen = [];
 const wrap = (sql) => {
   seen.push(sql);
@@ -76,9 +89,11 @@ const wrap = (sql) => {
 };
 const env = { DB: { prepare: wrap, async batch() { return []; } } };
 const rows = await listApprovedPhotos(env);
-ok(rows.length === 2 && rows.map((r) => r.id).join(",") === "s2,s1", "only approved photos are listed, newest first (pending and denied are left out)");
+ok(!rows.some((r) => r.id === "s2"), "an inside photo with no accepted drawing is left out");
+ok(rows.map((r) => r.id).join(",") === "s8,s1", "only approved photos whose drawing is accepted are listed (ready, requested, rejected, no drawing, pending and denied are left out)");
+ok(rows.filter((r) => r.id === "s8").length === 1, "a photo with two accepted drawings is listed once");
+ok(!rows.some((r) => ["s3", "s4"].includes(r.id)), "a pending or denied photo is left out even if its drawing is accepted");
 ok(rows[1].name === "First Bank" && rows[1].donor === "Pat Example" && rows[1].email === "donor1@example.test" && rows[1].address === "1 Main", "name, donor, donor email and address come through");
-ok(rows[0].name === "" && rows[0].donor === "" && rows[0].view === "interior" && rows[0].donorLine === "Photo donated anonymously", "unknown building has no name; no credit name means anonymous");
 ok(rows[1].addedAt === "2026-03-01T00:00:00Z" && rows[1].approvedAt === "2026-03-02T00:00:00Z" && rows[1].imageUrl === "/admin/api/image/s1", "date added, date approved and the photo link");
 ok(seen.every((sql) => /^\s*SELECT/i.test(sql)), "the directory only reads (every statement is a SELECT)");
 
@@ -89,7 +104,7 @@ const asNobody = await onRequestGet({ env, data: {} });
 ok(asNobody.status === 403 || asNobody.status === 401 || asNobody.status === 500, "no admin identity is refused");
 const asPerson = await onRequestGet({ env, data: { admin: { kind: "person", email: "a@example.test" } } });
 const body = await asPerson.json();
-ok(asPerson.status === 200 && body.total === 2 && body.photos.length === 2, "a signed-in person gets the two approved photos");
+ok(asPerson.status === 200 && body.total === 2 && body.photos.length === 2, "a signed-in person gets the two photos with accepted drawings");
 
 // Signed out (password sign-in is set up, no cookie): the guard in front of every /admin/api/* call answers 401.
 const guarded = await adminGuard({

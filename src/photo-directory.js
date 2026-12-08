@@ -96,10 +96,10 @@ function draw() {
   const total = state.photos.length;
   $("pd-table").hidden = shown.length === 0;
   $("empty").hidden = shown.length > 0;
-  $("empty").textContent = total ? "No photos match." : "No approved photos yet.";
+  $("empty").textContent = total ? "No photos match." : "No photos have been accepted and added to the walk yet.";
   $("count").textContent = hasFilters(state.filters)
-    ? `Showing ${shown.length} of ${total} approved photo${total === 1 ? "" : "s"}`
-    : `${total} approved photo${total === 1 ? "" : "s"}`;
+    ? `Showing ${shown.length} of ${total} photo${total === 1 ? "" : "s"}`
+    : `${total} photo${total === 1 ? "" : "s"}`;
   $("export").textContent = hasFilters(state.filters) ? `Export these ${shown.length} (CSV)` : "Export CSV";
   $("export").disabled = shown.length === 0;
   for (const th of document.querySelectorAll("#pd-table th[data-sort]")) {
