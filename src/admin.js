@@ -1,6 +1,6 @@
 const base = import.meta.env.BASE_URL;
 import { goToSignIn, showSignOut } from "./admin-session.js";
-import { loadBuildings } from "./building-list.js";
+import { loadBuildings } from "./admin-building-list.js";
 const $ = (id) => document.getElementById(id);
 const PAGE = 50;
 const state = { status: "pending", q: "", sort: "created", dir: "desc", rendering: "", view: "", offset: 0, total: 0, rows: [], open: null };

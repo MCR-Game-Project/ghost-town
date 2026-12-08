@@ -192,3 +192,12 @@ ok(html.indexOf('id="detail-details"') < html.indexOf('id="detail-view"'), "the 
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
+
+// The admin copy of the building list must match the public one (minus its first comment line).
+{
+  const { readFileSync } = await import("node:fs");
+  const pub = readFileSync(new URL("../src/building-list.js", import.meta.url), "utf8");
+  const adm = readFileSync(new URL("../src/admin-building-list.js", import.meta.url), "utf8").split("\n").slice(1).join("\n");
+  if (pub !== adm) { console.error("FAIL: src/admin-building-list.js is out of sync with src/building-list.js"); process.exit(1); }
+  console.log("ok - admin building list matches public building list");
+}
