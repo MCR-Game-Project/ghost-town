@@ -106,6 +106,22 @@
       <a id="detail-link" target="_blank" rel="noopener" class="pic"><img id="detail-img" alt="" /></a>
       <dl id="detail-facts"></dl>
       <p id="detail-warning" class="hint" hidden></p>
+      <fieldset class="details-edit" id="detail-details">
+        <legend>Address, building and year</legend>
+        <label class="field" for="detail-address">Street address
+          <input id="detail-address" type="text" maxlength="120" autocomplete="off" placeholder="e.g. 201 W Main" />
+        </label>
+        <label class="field" for="detail-building">Building
+          <input id="detail-building-search" type="search" placeholder="Type to narrow the list" aria-label="Narrow the building list" />
+          <select id="detail-building"></select>
+        </label>
+        <label class="field" for="detail-year">Year or era
+          <input id="detail-year" type="text" maxlength="40" autocomplete="off" placeholder="e.g. 1905, about 1910, 1920s" />
+        </label>
+        <p class="hint">You can change these before or after the photo is approved.</p>
+        <button id="act-details" type="button" class="ghost">Save address, building and year</button>
+        <p id="detail-details-msg" class="hint" role="status" hidden></p>
+      </fieldset>
       <fieldset class="choices" id="detail-view">
         <legend>Inside or outside</legend>
         <label><input type="radio" name="detail-view" value="exterior" /> Outside the building</label>

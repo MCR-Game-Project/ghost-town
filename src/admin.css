@@ -175,3 +175,15 @@ body.detail-open { overflow: hidden; }
 #adv-table .k-edit { width: 84px; }
 #adv-table td button { padding: 6px 12px; font-size: 14px; white-space: nowrap; }
 #adv-table th button { display: inline-block; }
+
+/* Address, building and year in the photo detail panel. */
+#detail-details { display: block; margin: 12px 0 6px; padding: 8px 12px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--cream, #f7efdc); }
+#detail-details legend { font-weight: bold; font-size: 15px; padding: 0 4px; }
+#detail-details .field { margin-top: 8px; }
+#detail-details .hint { font-weight: normal; margin: 8px 0 0; }
+#act-details { margin-top: 10px; width: 100%; }
+#detail-details-msg { font-weight: bold; }
+#detail-details-msg.good-text { color: #2e6b2e; }
+#detail-details label.field { display: block; }
+#detail-details input, #detail-details select { display: block; width: 100%; height: auto; margin: 4px 0 0; padding: 9px 10px; font: 16px Georgia, serif; }
+#detail-details #detail-building-search { margin-bottom: 2px; }

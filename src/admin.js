@@ -1,5 +1,6 @@
 const base = import.meta.env.BASE_URL;
 import { goToSignIn, showSignOut } from "./admin-session.js";
+import { loadBuildings } from "./building-list.js";
 const $ = (id) => document.getElementById(id);
 const PAGE = 50;
 const state = { status: "pending", q: "", sort: "created", dir: "desc", rendering: "", view: "", offset: 0, total: 0, rows: [], open: null };
@@ -154,6 +155,47 @@ function reload(resetPage = true) {
   load();
 }
 
+// ---- Address, building and year (detail panel) ----
+let buildings = [];
+let buildingsPromise = null;
+function ensureBuildings() {
+  if (!buildingsPromise) {
+    buildingsPromise = loadBuildings(base).then((list) => {
+      buildings = list;
+      return list;
+    }).catch(() => {
+      buildingsPromise = null;
+      return [];
+    });
+  }
+  return buildingsPromise;
+}
+
+function fillBuildingSelect(filter, selected, current) {
+  const select = $("detail-building");
+  const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
+  select.replaceChildren();
+  select.add(new Option("I'm not sure which building", "unknown"));
+  // A saved building that is not in the town list stays available.
+  if (selected && selected !== "unknown" && !buildings.some((b) => b.id === selected)) {
+    select.add(new Option(current?.building || selected, selected));
+  }
+  for (const b of buildings) {
+    const text = b.search || b.label.toLowerCase();
+    if (words.length && !words.every((w) => text.includes(w)) && b.id !== selected) continue;
+    select.add(new Option(b.label, b.id));
+  }
+  select.value = selected || "unknown";
+  if (select.selectedIndex < 0) select.value = "unknown";
+}
+
+function showDetailsMsg(message, good = false) {
+  const msg = $("detail-details-msg");
+  msg.textContent = message;
+  msg.hidden = !message;
+  msg.classList.toggle("good-text", good);
+}
+
 // ---- Detail panel ----
 function fact(list, term, value) {
   if (value === undefined || value === null || value === "") return;
@@ -179,6 +221,14 @@ function openDetail(item) {
   fact(facts, "Building id", item.buildingId);
   fact(facts, "Reviewer note", item.adminNote);
   if (item.renderingId) fact(facts, "Rendering", RENDER_WORDS[item.renderingStatus]);
+  $("detail-address").value = item.address || "";
+  $("detail-year").value = item.year || "";
+  $("detail-building-search").value = "";
+  fillBuildingSelect("", item.buildingId || "unknown", item);
+  ensureBuildings().then(() => {
+    if (state.open === item.id) fillBuildingSelect($("detail-building-search").value, $("detail-building").value, item);
+  });
+  showDetailsMsg("");
   const view = item.view === "interior" ? "interior" : "exterior";
   for (const input of document.querySelectorAll('#detail-view input[name="detail-view"]')) input.checked = input.value === view;
   $("detail-note").value = "";
@@ -231,6 +281,49 @@ async function saveView() {
 function failView(message) {
   $("detail-error").textContent = message;
   $("detail-error").hidden = !message;
+}
+
+$("detail-building-search").addEventListener("input", () => {
+  const item = state.rows.find((row) => row.id === state.open);
+  fillBuildingSelect($("detail-building-search").value, $("detail-building").value, item);
+});
+
+async function saveDetails() {
+  const id = state.open;
+  if (!id) return;
+  const item = state.rows.find((row) => row.id === id);
+  const buildingId = $("detail-building").value || "unknown";
+  const body = { id, address: $("detail-address").value, building_id: buildingId, year: $("detail-year").value };
+  const sameBuilding = buildingId === (item?.buildingId || "unknown");
+  if (buildingId === "unknown") {
+    // Leave a saved name alone when the building choice did not change.
+    if (!sameBuilding) body.building_name = "";
+  } else {
+    const found = buildings.find((b) => b.id === buildingId);
+    if (found) body.building_name = found.name;
+    else if (item && item.buildingId === buildingId) body.building_name = item.building || "";
+  }
+  $("act-details").disabled = true;
+  showDetailsMsg("");
+  try {
+    const result = await getJson("admin/api/edit", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    await load();
+    const fresh = state.rows.find((row) => row.id === id);
+    const scroll = $("detail").scrollTop;
+    if (fresh) openDetail(fresh);
+    $("detail").scrollTop = scroll;
+    const parts = ["Saved."];
+    if (result.rendering?.status === "requested" && !item?.renderingId) parts.push("A rendering request was opened for this building.");
+    else if (result.buildingNote) parts.push("The drawing request for this photo was moved to the new building, and a note was added to it.");
+    showDetailsMsg(parts.join(" "), true);
+  } catch (error) {
+    showDetailsMsg(error.message);
+  }
+  $("act-details").disabled = false;
 }
 
 async function decide(action, needNote) {
@@ -341,6 +434,7 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !$("detail").hidden) closeDetail();
 });
 $("act-view").addEventListener("click", () => saveView());
+$("act-details").addEventListener("click", () => saveDetails());
 $("act-approve").addEventListener("click", () => decide("approve", false));
 $("act-approve-note").addEventListener("click", () => decide("approve", true));
 $("act-deny").addEventListener("click", () => decide("deny", true));
