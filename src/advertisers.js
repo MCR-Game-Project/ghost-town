@@ -1,8 +1,8 @@
 const base = import.meta.env.BASE_URL;
 import { goToSignIn, showSignOut } from "./admin-session.js";
-import { filterAdvertisers, sortAdvertisers, hasFilters, norm } from "./advertiser-filter.js";
+import { filterAdvertisers, sortAdvertisers, hasFilters } from "./advertiser-filter.js";
 const $ = (id) => document.getElementById(id);
-const state = { advertisers: [], schools: [], sort: "name", dir: "asc", filters: { town: "", county: "", school: "", text: "" } };
+const state = { advertisers: [], sort: "name", dir: "asc", filters: { town: "", county: "", text: "" } };
 showSignOut();
 
 const FIELDS = [
@@ -67,9 +67,6 @@ function drawReport() {
     tr.append(cell(ad.business_phone), cell(ad.contact_phone), cell(ad.business_address), cell(ad.business_email), cell(ad.contact_email));
     tr.append(cell(ad.notes), cell(ad.rate));
     tr.append(cell(ad.town), cell(ad.county));
-    const tags = el("div");
-    for (const s of ad.schools) tags.append(el("span", "school-tag", s.name));
-    tr.append(cell(tags));
     const edit = el("button", "ghost", "Edit");
     edit.type = "button";
     edit.addEventListener("click", () => startEditAdvertiser(ad));
@@ -85,50 +82,9 @@ function drawReport() {
   }
 }
 
-function drawSchoolPick(selected = new Set()) {
-  const find = norm($("a-school-find").value);
-  const box = $("a-schools");
-  const keep = selected.size ? selected : new Set([...box.querySelectorAll("input:checked")].map((i) => i.value));
-  box.replaceChildren();
-  $("a-schools-empty").hidden = state.schools.length > 0;
-  for (const s of state.schools) {
-    const label = `${s.name}${s.town ? `, ${s.town}` : ""}${s.county ? ` (${s.county})` : ""}`;
-    if (find && !norm(label).includes(find) && !keep.has(s.id)) continue;
-    const row = el("label");
-    const box1 = document.createElement("input");
-    box1.type = "checkbox";
-    box1.value = s.id;
-    box1.checked = keep.has(s.id);
-    row.append(box1, document.createTextNode(label));
-    box.append(row);
-  }
-}
-
-function drawSchools() {
-  const body = $("school-rows");
-  body.replaceChildren();
-  for (const s of state.schools) {
-    const tr = document.createElement("tr");
-    for (const text of [s.name, s.town, s.county, String(s.advertiser_count)]) {
-      const td = document.createElement("td");
-      td.textContent = text;
-      tr.append(td);
-    }
-    const td = document.createElement("td");
-    const edit = el("button", "ghost", "Edit");
-    edit.type = "button";
-    edit.addEventListener("click", () => startEditSchool(s));
-    td.append(edit);
-    tr.append(td);
-    body.append(tr);
-  }
-}
-
 function startEditAdvertiser(ad) {
   $("a-id").value = ad.id;
   for (const f of FIELDS) $(`a-${f}`).value = ad[f] || "";
-  $("a-school-find").value = "";
-  drawSchoolPick(new Set(ad.schools.map((s) => s.id)));
   $("adv-form-title").textContent = `Edit ${ad.name}`;
   $("a-cancel").hidden = false;
   $("adv-form-box").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -136,26 +92,8 @@ function startEditAdvertiser(ad) {
 function resetAdvertiserForm() {
   $("adv-form").reset();
   $("a-id").value = "";
-  $("a-school-find").value = "";
-  $("a-schools").replaceChildren();
-  drawSchoolPick(new Set());
   $("adv-form-title").textContent = "Add an advertiser";
   $("a-cancel").hidden = true;
-}
-function startEditSchool(s) {
-  $("s-id").value = s.id;
-  $("s-name").value = s.name;
-  $("s-town").value = s.town || "";
-  $("s-county").value = s.county || "";
-  $("school-add-title").textContent = `Edit ${s.name}`;
-  $("s-cancel").hidden = false;
-  $("school-form").scrollIntoView({ behavior: "smooth", block: "center" });
-}
-function resetSchoolForm() {
-  $("school-form").reset();
-  $("s-id").value = "";
-  $("school-add-title").textContent = "Add a school";
-  $("s-cancel").hidden = true;
 }
 
 async function load() {
@@ -164,12 +102,8 @@ async function load() {
     $("setup").hidden = data.ready;
     $("report-box").hidden = !data.ready;
     $("adv-form-box").hidden = !data.ready;
-    $("school-box").hidden = !data.ready;
     state.advertisers = data.advertisers;
-    state.schools = data.schools;
     drawReport();
-    drawSchools();
-    drawSchoolPick(new Set([...$("a-schools").querySelectorAll("input:checked")].map((i) => i.value)));
     $("who").textContent = "Signed in as an administrator.";
     showMessage("");
   } catch (error) {
@@ -180,7 +114,9 @@ async function load() {
 
 $("adv-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  const body = { id: $("a-id").value || undefined, school_ids: [...$("a-schools").querySelectorAll("input:checked")].map((i) => i.value) };
+  // No school_ids is sent: Our Town does not show schools, and the API leaves any
+  // stored advertiser-to-school links exactly as they are when school_ids is absent.
+  const body = { id: $("a-id").value || undefined };
   for (const f of FIELDS) body[f] = $(`a-${f}`).value;
   $("a-save").disabled = true;
   try {
@@ -195,34 +131,15 @@ $("adv-form").addEventListener("submit", async (event) => {
   }
 });
 $("a-cancel").addEventListener("click", resetAdvertiserForm);
-$("a-school-find").addEventListener("input", () => drawSchoolPick());
-
-$("school-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const body = { id: $("s-id").value || undefined, name: $("s-name").value, town: $("s-town").value, county: $("s-county").value };
-  $("s-save").disabled = true;
-  try {
-    await getJson("admin/api/schools", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-    resetSchoolForm();
-    await load();
-    showMessage("Saved.", true);
-  } catch (error) {
-    showMessage(error.message);
-  } finally {
-    $("s-save").disabled = false;
-  }
-});
-$("s-cancel").addEventListener("click", resetSchoolForm);
-
-for (const [id, key] of [["f-town", "town"], ["f-county", "county"], ["f-school", "school"], ["f-text", "text"]]) {
+for (const [id, key] of [["f-town", "town"], ["f-county", "county"], ["f-text", "text"]]) {
   $(id).addEventListener("input", () => {
     state.filters[key] = $(id).value;
     drawReport();
   });
 }
 $("clear").addEventListener("click", () => {
-  for (const id of ["f-town", "f-county", "f-school", "f-text"]) $(id).value = "";
-  state.filters = { town: "", county: "", school: "", text: "" };
+  for (const id of ["f-town", "f-county", "f-text"]) $(id).value = "";
+  state.filters = { town: "", county: "", text: "" };
   drawReport();
 });
 for (const th of document.querySelectorAll("#adv-table th[data-sort]")) {

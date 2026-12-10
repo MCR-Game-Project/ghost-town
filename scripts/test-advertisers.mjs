@@ -1,6 +1,6 @@
 // Advertisers: filter logic, input cleaning, and saving/listing against the real
 // migration SQL (run in an in-memory SQLite, never the live database).
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { matchesAdvertiser, filterAdvertisers, sortAdvertisers, hasFilters, norm } from "../src/advertiser-filter.js";
 import { cleanAdvertiser, cleanSchool, cleanDate, tablesReady, saveAdvertiser, saveSchool, listAdvertisers, listSchools } from "../server/advertisers.js";
@@ -78,6 +78,43 @@ ok(schools.find((s) => s.id === idB).advertiser_count === 2 && schools.find((s) 
 await saveSchool(env, cleanSchool({ id: idA, name: "Test School A2", county: "East" }));
 ok((await listSchools(env)).some((s) => s.name === "Test School A2" && s.county === "East"), "school edit");
 try { await saveAdvertiser(env, cleanAdvertiser({ id: "nope", name: "x" })); ok(false, "edit of missing id"); } catch (e) { ok(e.status === 404, "editing a missing advertiser gives 404"); }
+
+// ---- Our Town without schools: stored school links survive an edit that sends no school list ----
+const linksOf = (advId) => sqlite.prepare("SELECT school_id FROM advertiser_schools WHERE advertiser_id = ? ORDER BY school_id").all(advId).map((r) => r.school_id).join(",");
+const schoolsBefore = sqlite.prepare("SELECT * FROM schools ORDER BY id").all();
+const tiesBefore = sqlite.prepare("SELECT * FROM advertiser_schools ORDER BY advertiser_id, school_id").all();
+ok(cleanAdvertiser({ name: "No list" }).schoolIds === null, "no school_ids in the request means 'not sent' (null)");
+ok(cleanAdvertiser({ name: "Null list", school_ids: null }).schoolIds === null, "school_ids: null also means 'not sent'");
+ok(Array.isArray(cleanAdvertiser({ name: "Empty list", school_ids: [] }).schoolIds), "an explicit empty school_ids array is a real list");
+
+// "Other" is tied to school B; edit it the way Our Town's page now saves (no school_ids).
+const otherId = (await listAdvertisers(env)).find((a) => a.name === "Other").id;
+ok(linksOf(otherId) === idB, "sample advertiser starts tied to one school");
+await saveAdvertiser(env, cleanAdvertiser({ id: otherId, name: "Other edited", notes: "changed" }));
+ads = await listAdvertisers(env);
+ok(ads.find((a) => a.id === otherId).name === "Other edited", "edit without a school list still saves the advertiser's own fields");
+ok(linksOf(otherId) === idB, "edit without a school list keeps the stored school link");
+
+// The page's own save body, copied from src/advertisers.js, must not carry school_ids.
+const pageSource = readFileSync(new URL("../src/advertisers.js", import.meta.url), "utf8");
+ok(!/school_ids\s*:/.test(pageSource), "the Advertisers page never sends school_ids");
+
+// The schools tables and all their rows are unchanged by edits that send no list.
+ok(JSON.stringify(sqlite.prepare("SELECT * FROM schools ORDER BY id").all()) === JSON.stringify(schoolsBefore), "schools table rows unchanged");
+ok(JSON.stringify(sqlite.prepare("SELECT * FROM advertiser_schools ORDER BY advertiser_id, school_id").all()) === JSON.stringify(tiesBefore), "advertiser_schools links unchanged");
+
+// An explicit list still replaces the ties, as before (kept for Play the Fix, which uses schools).
+await saveAdvertiser(env, cleanAdvertiser({ id: otherId, name: "Other edited", school_ids: [] }));
+ok(linksOf(otherId) === "", "an explicit empty school list still clears the ties");
+
+// ---- the Schools parts are gone from the Our Town page ----
+const page = readFileSync(new URL("../admin/advertisers.html", import.meta.url), "utf8");
+ok(!/f-school|k-schools|school-pick|a-schools|school-box|school-form/.test(page), "no School filter, Schools column, school picker or Schools section in the page");
+ok(!/drawSchoolPick|drawSchools|school-form|f-school/.test(pageSource), "no school picker, Schools section or School filter code in the page script");
+ok(!existsSync(new URL("../functions/admin/api/schools.js", import.meta.url)), "the unused /admin/api/schools route is removed");
+for (const keep of ["f-town", "f-county", "f-text", "k-logo", "k-rate", "k-town", "k-county", "k-edit", "a-save"]) {
+  ok(page.includes(`"${keep}"`) || page.includes(` ${keep}"`), `page keeps ${keep}`);
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

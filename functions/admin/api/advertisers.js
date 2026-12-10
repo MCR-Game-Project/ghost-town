@@ -1,6 +1,7 @@
 // Advertisers report data and add/edit.
 // GET  /admin/api/advertisers            -> { ready, advertisers: [{ ..., schools: [...] }], schools: [...] }
-// POST /admin/api/advertisers            body { id?, name, contact, town, county, notes, school_ids: [] }
+// POST /admin/api/advertisers            body { id?, name, contact, town, county, notes, school_ids?: [] }
+//   school_ids is optional: when it is not sent, the stored advertiser_schools links are left as they are.
 // Sits behind functions/admin/api/_middleware.js (the admin sign-in). Person only.
 import { handle, json, requirePerson } from "../../../server/lib.js";
 import { requireDb, tablesReady, cleanAdvertiser, listAdvertisers, listSchools, saveAdvertiser } from "../../../server/advertisers.js";
