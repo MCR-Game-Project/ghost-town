@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { keepTexture } from "./dispose-town.js";
 
 // Procedural maps. One repeat is a few feet of wall, roof, or street.
 // Color maps are sRGB. Normal and roughness maps stay linear.
@@ -782,23 +783,43 @@ function std(opts) {
   return mat;
 }
 
+// The procedural maps are the same for every year (they use a fixed hash, not
+// random numbers), so they are painted once and reused on every year change.
+// Painting them again on each change made Safari run out of memory.
+let proceduralMaps = null;
+
+function sharedProceduralMaps() {
+  if (proceduralMaps) return proceduralMaps;
+  proceduralMaps = {
+    brickTex: brickMaps(),
+    buffTex: brickMaps("buff"),
+    greenTex: brickMaps("green"),
+    sidingTex: sidingMaps(0.2),
+    boardBattenTex: boardBattenMaps(),
+    shingleTex: shingleMaps(),
+    tanShingleTex: shingleMaps("tan"),
+    tinTex: tinMaps(),
+    stoneTex: stoneMaps(),
+    rusticTex: rusticStoneMaps(),
+    plankTex: plankMaps(),
+    dirtTex: groundMaps(false),
+    ballastTex: ballastMaps(),
+    trackBedTex: trackBedMaps(),
+    awningTex: awningMaps(),
+    picketTex: picketMaps(),
+  };
+  for (const entry of Object.values(proceduralMaps)) {
+    if (entry?.isTexture) keepTexture(entry);
+    else for (const tex of Object.values(entry || {})) keepTexture(tex);
+  }
+  return proceduralMaps;
+}
+
 export function makeMaterials() {
-  const brickTex = brickMaps();
-  const buffTex = brickMaps("buff");
-  const greenTex = brickMaps("green");
-  const sidingTex = sidingMaps(0.2);
-  const boardBattenTex = boardBattenMaps();
-  const shingleTex = shingleMaps();
-  const tanShingleTex = shingleMaps("tan");
-  const tinTex = tinMaps();
-  const stoneTex = stoneMaps();
-  const rusticTex = rusticStoneMaps();
-  const plankTex = plankMaps();
-  const dirtTex = groundMaps(false);
-  const ballastTex = ballastMaps();
-  const trackBedTex = trackBedMaps();
-  const awningTex = awningMaps();
-  const picketTex = picketMaps();
+  const {
+    brickTex, buffTex, greenTex, sidingTex, boardBattenTex, shingleTex, tanShingleTex, tinTex,
+    stoneTex, rusticTex, plankTex, dirtTex, ballastTex, trackBedTex, awningTex, picketTex,
+  } = sharedProceduralMaps();
 
   const brickFeet = { u: 2.67, v: 1.78 };
   const brick = (color) =>

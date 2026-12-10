@@ -1250,6 +1250,11 @@ function renderStats(data, requested) {
 }
 
 let onCensusYear = () => {};
+// Dragging the slider sends a year for every stop it passes, and each rebuild takes
+// a second or more. Only the last year asked for is built once the drag catches up,
+// not every stop in between (building them all piled up memory until Safari crashed).
+let pendingTown = null;
+let requestedBuiltYear = null;
 
 function setTownNote(sliderYear, shownYear) {
   const note = document.getElementById("town-note");
@@ -1434,11 +1439,21 @@ onCensusYear = (year) => {
     bands.push(peopleBand(value));
     return bands.join("|") || "same";
   };
-  if (built === shownBuiltYear && eraBand(year) === eraBand(shownSliderYear)) return;
+  const current = requestedBuiltYear ?? shownBuiltYear;
+  if (built === current && eraBand(year) === eraBand(shownSliderYear)) return;
   shownSliderYear = year;
-  mountTown(built, year);
-  // The year changes the town. It does not move the camera.
-  if (mode === "overview") setOverviewCaption();
+  requestedBuiltYear = built;
+  const waiting = pendingTown !== null;
+  pendingTown = { built, year };
+  if (waiting) return;
+  setTimeout(() => {
+    const next = pendingTown;
+    pendingTown = null;
+    requestedBuiltYear = null;
+    mountTown(next.built, next.year);
+    // The year changes the town. It does not move the camera.
+    if (mode === "overview") setOverviewCaption();
+  }, 0);
 };
 
 function welcomeMessage(data) {

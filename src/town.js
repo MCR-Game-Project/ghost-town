@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { makeMaterials, makeSignTexture } from "./textures.js";
+import { keepTexture } from "./dispose-town.js";
 import { mirrorPlat } from "./orient.js";
 import { drawFacadeSpec } from "./facade/assemble.js";
 import { addRolling, addStreetLamps, buildCarInto, carCount, horseMixFor, Kit, makeHorse, makeWagon, paletteFor, styleForSlot, wagonKindFor } from "./vehicles.js";
@@ -24,6 +25,39 @@ const GENERIC_SIGNS = new Set([
   "DRUGS", "MEATS", "CHINA", "CIGARS", "JEWELRY", "BOWLING", "ROOMS", "LODGINGS", "GRAIN & COAL",
   "STEAM LAUNDRY", "IMPLEMENTS", "LUNCH", "HALL",
 ]);
+
+// A 1 x 1 x 1 box, made once. A box of any positive size is this box scaled, so
+// copying these arrays gives exactly what new THREE.BoxGeometry(w, h, d) gives,
+// without building thousands of throwaway arrays on every year change (Safari
+// ran out of memory scrubbing the years).
+let unitBox = null;
+
+export function boxGeometry(w, h, d) {
+  if (!(w > 0 && h > 0 && d > 0)) return new THREE.BoxGeometry(w, h, d);
+  if (!unitBox) {
+    const g = new THREE.BoxGeometry(1, 1, 1);
+    unitBox = {
+      position: g.getAttribute("position").array,
+      normal: g.getAttribute("normal").array,
+      uv: g.getAttribute("uv").array,
+      index: g.getIndex().array,
+      groups: g.groups.map((group) => ({ ...group })),
+    };
+  }
+  const position = new Float32Array(unitBox.position);
+  for (let i = 0; i < position.length; i += 3) {
+    position[i] *= w;
+    position[i + 1] *= h;
+    position[i + 2] *= d;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setIndex(new THREE.Uint16BufferAttribute(unitBox.index, 1));
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+  geo.setAttribute("normal", new THREE.Float32BufferAttribute(unitBox.normal, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(unitBox.uv, 2));
+  for (const group of unitBox.groups) geo.addGroup(group.start, group.count, group.materialIndex);
+  return geo;
+}
 
 export function buildTown(data, scene) {
   mirrorPlat(data);
@@ -101,7 +135,7 @@ export function buildTown(data, scene) {
   };
 
   const box = (mat, cx, cy, cz, w, h, d) => {
-    const geo = new THREE.BoxGeometry(w, h, d);
+    const geo = boxGeometry(w, h, d);
     if (mat === mats.glass || mat === mats.glassShop) gradeGlassUV(geo);
     else scaleBoxUVs(geo, w, h, d, mat);
     geo.applyMatrix4(new THREE.Matrix4().makeTranslation(cx, cy, cz));
@@ -110,7 +144,7 @@ export function buildTown(data, scene) {
   };
 
   const localBox = (mat, cx, cy, cz, w, h, d, rotX = 0) => {
-    const geo = new THREE.BoxGeometry(w, h, d);
+    const geo = boxGeometry(w, h, d);
     scaleBoxUVs(geo, w, h, d, mat);
     if (rotX) geo.applyMatrix4(new THREE.Matrix4().makeRotationX(rotX));
     geo.applyMatrix4(new THREE.Matrix4().makeTranslation(cx, cy, cz));
@@ -8766,6 +8800,8 @@ function streetLabelTexture(name, ink) {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
+  // The label is cached for later years, so a rebuild must not free it.
+  keepTexture(tex);
   const record = { tex, aspect: c.width / c.height };
   streetLabelCache.set(key, record);
   return record;
