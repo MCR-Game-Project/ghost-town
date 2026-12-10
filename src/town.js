@@ -8660,6 +8660,9 @@ float lHash(vec3 p){ p=fract(p*0.1031); p+=dot(p,p.yzx+33.33); return fract((p.x
   const mergeBucket = (map, parent) => {
     for (const [mat, geos] of map) {
       if (!geos.length) continue;
+      // A material that does not read vertex colours never uses the all-white colour list
+      // each part was given, so it is not sent to the graphics card (the picture is the same).
+      if (!mat.vertexColors) for (const g of geos) g.deleteAttribute("color");
       const merged = mergeGeometries(geos, false);
       geos.forEach((g) => g.dispose());
       if (!merged) continue;
