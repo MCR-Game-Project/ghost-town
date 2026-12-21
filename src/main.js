@@ -3,7 +3,8 @@ import { resolveStartYear } from "./start-year.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { buildTown } from "./town.js";
 import { loadPhotographicSurfaces } from "./textures.js";
-import { ORIENT, platToEnu, worldToPlat } from "./orient.js";
+import { ORIENT, platToEnu, worldToPlat, mirrorPlat } from "./orient.js";
+import { planTimeChange, animateTimeChange } from "./time-change.js";
 import { vehicleBand } from "./vehicles.js";
 import { peopleBand } from "./people.js";
 import { disposeObjects } from "./dispose-town.js";
@@ -20,6 +21,7 @@ const renderer = new THREE.WebGLRenderer({
 });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, shot ? 2 : 1.6));
 renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.localClippingEnabled = true;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -168,6 +170,73 @@ const keys = new Set();
 let eye = 5.5;
 const raycaster = new THREE.Raycaster();
 const clock = new THREE.Clock();
+let timeChange = null;
+let changeClock = 0, lastChangeFrame = 0, changePaused = false;
+let example = null, exampleTimer = null, selectHistoricalYear = null;
+const EXAMPLES = {
+  construct: { from: 1870, to: 1880, id: "bushnell-house-9", title: "Bushnell House · construction", stand: {x:-122,z:115}, look:{x:-122,z:230}, detail:"The hotel appears in the later model. Watch the illustrative foundation, crew, hoist and scaffolding; exact construction date is not documented." },
+  demolish: { from: 1950, to: 1960, id: "cole-building-10", title: "Cole Block · demolition", stand:{x:-67,z:125}, look:{x:-67,z:215}, detail:"The centennial history says the Cole Block had recently been torn down by 1954. The sequence is an interpretation." },
+  fire: { from: 1930, to: 1940, id: "west-side-school-1897", title:"West Side School · fire", stand:{x:1280,z:-791}, look:{x:1150,z:-791}, detail:"The school burned in August 1936. The flames, smoke and damage are illustrative, not a recorded reenactment." },
+};
+const changePanel = document.getElementById("time-change");
+function showChange(title, detail, phase, progress=0) {
+  changePanel.hidden = false;
+  document.getElementById("change-title").textContent = title;
+  document.getElementById("change-detail").textContent = detail;
+  showChangePhase(phase, progress);
+}
+function showChangePhase(phase, progress) {
+  const label = document.getElementById("change-phase");
+  if (label.textContent !== phase) label.textContent = phase;
+  document.getElementById("change-progress").value = Math.round(progress * 100);
+}
+function finishTimeChange() {
+  if (timeChange) { timeChange.finish(); timeChange = null; }
+  changePaused = false;
+  document.getElementById("change-pause").hidden = true;
+  document.getElementById("change-pause").textContent = "Pause";
+}
+function cancelExample() {
+  clearTimeout(exampleTimer);
+  example = null;
+  finishTimeChange();
+  changePanel.hidden = true;
+  document.getElementById("change-replay").hidden = true;
+}
+function beginExample(key) {
+  if (!town || !selectHistoricalYear || !EXAMPLES[key]) return;
+  const e = EXAMPLES[key];
+  cancelExample();
+  example = {key, stage:"before"};
+  setDrawer(false);
+  document.getElementById("help").hidden = true;
+  keys.clear();
+  showChange(e.title,e.detail,"Before the change");
+  document.getElementById("change-replay").hidden = false;
+  selectHistoricalYear(e.from, "example");
+}
+function beforeExampleMounted() {
+  if (!example || example.stage !== "before") return;
+  const e = EXAMPLES[example.key];
+  const stand = nearestClear(e.stand.x, e.stand.z);
+  landAndWalk(stand,e.look);
+  pitch = example.key === "fire" ? .14 : .11;
+  applyWalkCamera();
+  showChange(e.title,e.detail,"Before the change");
+  exampleTimer = setTimeout(() => {
+    if (!example || example.stage !== "before") return;
+    example.stage = "after";
+    selectHistoricalYear(e.to,"example");
+  },1500);
+}
+document.getElementById("change-replay").addEventListener("click", () => {if(example)beginExample(example.key);});
+document.getElementById("change-pause").addEventListener("click", () => {
+  if (!timeChange) return;
+  changePaused = !changePaused;
+  document.getElementById("change-pause").textContent = changePaused ? "Resume" : "Pause";
+});
+document.getElementById("change-close").addEventListener("click",cancelExample);
+
 
 function lookVector() {
   return new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
@@ -215,7 +284,9 @@ const QUALITY = {
 function applyQuality(name) {
   const q = QUALITY[name] || QUALITY.street;
   const cap = renderer.capabilities.getMaxAnisotropy();
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.dpr));
+  const native = window.devicePixelRatio || 1;
+  const desired = name === "fine" ? Math.max(1.4, Math.min(native, q.dpr)) : Math.min(native, q.dpr);
+  renderer.setPixelRatio(Math.min(desired, Math.sqrt(4300000 / (window.innerWidth * window.innerHeight))));
   renderer.setSize(window.innerWidth, window.innerHeight);
   sun.shadow.mapSize.set(q.shadow, q.shadow);
   sun.shadow.dispose();
@@ -973,8 +1044,18 @@ function showCardPhotos(building) {
     .catch(() => {});
 }
 
-function frame() {
+function frame(now=performance.now()) {
   requestAnimationFrame(frame);
+  if (timeChange && !changePaused) {
+    changeClock += Math.min(.15,(now-(lastChangeFrame||now))/1000);
+    const active=timeChange.update(changeClock*1000);
+    showChangePhase(timeChange.phase,timeChange.progress);
+    if(!active){
+      timeChange=null;document.getElementById("change-pause").hidden=true;
+      if (!example) changePanel.hidden=true;
+    }
+  }
+  lastChangeFrame=now;
   const detail = townGroup.getObjectByName("building-detail");
   if (detail) detail.visible = camera.position.y < 160;
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -1236,7 +1317,7 @@ function renderStats(data, requested) {
     drops[id] = body;
   }
 
-  const show = (index) => {
+  const show = (index, source = "user") => {
     const entry = data.years[index];
     setReadout(entry.year, entry.populationLabel);
     slider.setAttribute("aria-valuetext", entry.populationLabel ? `${entry.year} - ${entry.populationLabel}` : String(entry.year));
@@ -1245,13 +1326,33 @@ function renderStats(data, requested) {
     fillFacts(drops.census, entry.census);
     fillFacts(drops.school, entry.school);
     fillBusinesses(drops.businesses, entry.businesses);
-    onCensusYear(entry.year);
+    onCensusYear(entry.year, source);
   };
   const note = document.createElement("p");
   note.id = "town-note";
   note.className = "town-note";
   note.hidden = true;
   head.appendChild(note);
+  const examples = document.createElement("div");
+  examples.className = "change-examples";
+  const exampleLabel = document.createElement("p");
+  exampleLabel.textContent = "Watch a historical change";
+  examples.appendChild(exampleLabel);
+  for (const [key,label] of [["construct","Build the Bushnell House"],["demolish","Cole Block demolition"],["fire","West Side School fire"]]) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "ghost";
+    button.textContent = label;
+    button.addEventListener("click", () => beginExample(key));
+    examples.appendChild(button);
+  }
+  head.appendChild(examples);
+  selectHistoricalYear = (year,source) => {
+    const index = years.indexOf(year);
+    if (index < 0) return;
+    slider.value = String(index);
+    show(index,source);
+  };
   slider.addEventListener("input", () => show(Number(slider.value)));
   const stepYear = (direction) => {
     const index = Math.min(years.length - 1, Math.max(0, Number(slider.value) + direction));
@@ -1381,13 +1482,15 @@ function applyTownPatch(data, patch) {
 }
 
 function disposeTown() {
+  finishTimeChange();
   townUpdate = null;
   const doomed = [...townGroup.children];
   for (const obj of doomed) townGroup.remove(obj);
   disposeObjects(doomed);
 }
 
-function mountTown(builtYear, sliderYear = builtYear) {
+function mountTown(builtYear, sliderYear = builtYear, source = "user") {
+  const previous = town;
   disposeTown();
   const data = structuredClone(townSource);
   if (builtYear < 1880) applyTownPatch(data, townPatches[builtYear]);
@@ -1459,7 +1562,32 @@ function mountTown(builtYear, sliderYear = builtYear) {
   data.meta.shownYear = builtYear;
   // Round 4: the street surface and the cars follow the slider year inside a stop.
   data.meta.sliderYear = sliderYear;
-  const built = buildTown(town, townGroup);
+  mirrorPlat(data);
+  townGroup.updateMatrixWorld(true);
+  const focus = mode === "overview" ? worldToPlat(orbit.target.x,orbit.target.z) : player;
+  const detailed = source === "example" && example?.stage === "after";
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let plan = previous && !shot && !reduced && !(source === "example" && example?.stage === "before")
+    ? planTimeChange(previous, data, focus, detailed ? 14 : 6) : null;
+  if (plan) {
+    const selectedId = detailed ? EXAMPLES[example.key].id : null;
+    const near = item => selectedId ? item.building.id === selectedId : Math.hypot(item.building.x-focus.x,item.building.z-focus.z) < (mode === "overview" ? 1600 : 680);
+    plan.incoming = plan.incoming.filter(near);
+    plan.outgoing = plan.outgoing.filter(near);
+  }
+  const built = buildTown(town,townGroup,{changeIds:new Set(plan?.incoming.map(v=>v.building.id)||[])});
+  let outgoing = new Map();
+  if (plan?.outgoing.length) {
+    outgoing = buildTown({...previous,buildings:plan.outgoing.map(v=>v.building)},townGroup,{buildingsOnly:true}).changeGroups;
+  }
+  townGroup.updateMatrixWorld(true);
+  if (plan && (plan.incoming.length || plan.outgoing.length)) {
+    changeClock=0; lastChangeFrame=performance.now();
+    timeChange=animateTimeChange({plan,incoming:built.changeGroups,outgoing,parent:townGroup,now:0,detailed});
+    if (!detailed) showChange(`${plan.from} to ${plan.to}`,"Illustrative building changes near your viewpoint. Fires are shown only for documented losses.","Changing the streetscape");
+    else showChange(EXAMPLES[example.key].title,EXAMPLES[example.key].detail,"Beginning the change");
+    document.getElementById("change-pause").hidden=false;
+  }
   colliders = built.colliders;
   picks = built.picks;
   townUpdate = built.update || null;
@@ -1467,10 +1595,16 @@ function mountTown(builtYear, sliderYear = builtYear) {
   const quality = document.getElementById("quality");
   if (quality) applyQuality(quality.value);
   placePhotoMarkers();
+  if (source === "example" && example?.stage === "before") beforeExampleMounted();
+  else if (detailed && example) {
+    example.stage="playing";
+    if (!timeChange) showChange(EXAMPLES[example.key].title,EXAMPLES[example.key].detail,"Complete (reduced motion or no modeled change)",1);
+  }
 }
 
-onCensusYear = (year) => {
+onCensusYear = (year, source = "user") => {
   if (!townSource) return;
+  if (source !== "example") cancelExample();
   const built = builtTownYear(year);
   setTownNote(year, built);
   const eraBand = (value) => {
@@ -1488,20 +1622,25 @@ onCensusYear = (year) => {
     return bands.join("|") || "same";
   };
   const current = requestedBuiltYear ?? shownBuiltYear;
-  if (built === current && eraBand(year) === eraBand(shownSliderYear)) return;
+  if (built === current && eraBand(year) === eraBand(shownSliderYear) && !pendingTown) {
+    shownSliderYear = year;
+    if (town?.meta) town.meta.sliderYear = year;
+    if (source === "example" && example?.stage === "before") beforeExampleMounted();
+    return;
+  }
   shownSliderYear = year;
   requestedBuiltYear = built;
   const waiting = pendingTown !== null;
-  pendingTown = { built, year };
+  pendingTown = { built, year, source };
   if (waiting) return;
   setTimeout(() => {
     const next = pendingTown;
     pendingTown = null;
     requestedBuiltYear = null;
-    mountTown(next.built, next.year);
+    mountTown(next.built, next.year, next.source);
     // The year changes the town. It does not move the camera.
     if (mode === "overview") setOverviewCaption();
-  }, 0);
+  }, 150);
 };
 
 function welcomeMessage(data) {

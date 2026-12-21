@@ -60,7 +60,8 @@ let photographic = {};
 export function photoSurface(name) { return photographic[name]; }
 
 function photoTile(image, x, y, kind, cols=2, rows=2) {
-  const size = 512, w = image.naturalWidth / cols, h = image.naturalHeight / rows;
+  const w = image.naturalWidth / cols, h = image.naturalHeight / rows;
+  const size = kind==="display" ? Math.min(896,Math.max(512,Math.round(Math.max(w,h)))) : Math.min(640,Math.max(512,Math.round(Math.min(w,h))));
   const c = document.createElement("canvas");
   c.width = c.height = size;
   const ctx = c.getContext("2d",{willReadFrequently:true});

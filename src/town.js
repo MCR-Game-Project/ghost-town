@@ -62,7 +62,7 @@ export function boxGeometry(w, h, d) {
   return geo;
 }
 
-export function buildTown(data, scene) {
+export function buildTown(data, scene, options = {}) {
   mirrorPlat(data);
   // Round 4: the slider year, for things that change inside a stop (ground, cars, hitch rails).
   const eraYear = data.meta?.sliderYear || data.meta?.shownYear || 1880;
@@ -71,6 +71,10 @@ export function buildTown(data, scene) {
   const shopGlass = new THREE.MeshStandardMaterial({ color: "#2a333b", roughness: 0.16, metalness: 0.35, envMapIntensity: 0.85 });
   const buckets = new Map();
   const detailBuckets = new Map();
+  // Only selected changing buildings get their own batches. Everything else
+  // retains the existing merged rendering path.
+  const changeGroups = new Map();
+  let activeChange = null;
   let detailOn = false;
   const signs = [];
   const extraTrees = [];
@@ -91,7 +95,7 @@ export function buildTown(data, scene) {
       colors[i * 3 + 2] = c.b;
     }
     geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-    const dest = detailOn ? detailBuckets : buckets;
+    const dest = activeChange ? activeChange.buckets : detailOn ? detailBuckets : buckets;
     if (!dest.has(mat)) dest.set(mat, []);
     dest.get(mat).push(geo);
   };
@@ -1474,7 +1478,12 @@ export function buildTown(data, scene) {
     const up = new THREE.Vector3(0, 1, 0);
     const out = new THREE.Vector3(0, 0, 1).applyAxisAngle(up, rot);
     const right = new THREE.Vector3(1, 0, 0).applyAxisAngle(up, rot);
-    for (const sg of b.facade.signs) {
+    for (const record of b.facade.signs) {
+      // Cole's upper BANK lettering belongs in the narrow solid spandrel,
+      // not on the arch or glazing. Retain the photo-derived text and span.
+      const sg = b.id === "cole-building-10" && record.face === "front" && record.y > 15
+        ? {...record, y:21.15, height:1.25, style:"wallDark", reach:0.23}
+        : record;
       const flat = sg.style === "wall" || sg.style === "wallDark" || sg.style === "glass";
       const reach = sg.reach ?? (flat ? 0.12 : 0.5);
       const pos = new THREE.Vector3(b.x, sg.y ?? 12, b.z);
@@ -1497,6 +1506,15 @@ export function buildTown(data, scene) {
       return;
     }
     if (!b.sign) return;
+    if (b.id === "cole-building-10") {
+      const rot = (FACING[b.facing] ?? 0) + THREE.MathUtils.degToRad(b.rotation || 0);
+      const out = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), rot);
+      // For earlier views, avoid inventing an oversized board across the
+      // upper windows. Fit the existing name to the masonry band.
+      signs.push({title:b.sign,subtitle:"",style:"wallDark",width:11,height:1.25,
+        position:new THREE.Vector3(b.x,21.15,b.z).addScaledVector(out,b.depth/2+.23),rotation:rot,flush:true});
+      return;
+    }
     // Round 4: most hanging boards come off the stores. A trade word on a stand-in or on a
     // Sanborn-labelled room (GROCERY, DRY GOODS, BARBER...) was never read on the building,
     // so it is not painted. Firm and hall names stay, and so do words read off a
@@ -7461,6 +7479,9 @@ export function buildTown(data, scene) {
   }
 
   for (const b of data.buildings) {
+    const separate = options.buildingsOnly || options.changeIds?.has(b.id);
+    const firstSign = signs.length, firstChild = scene.children.length;
+    activeChange = separate ? {group:new THREE.Group(),buckets:new Map(),building:b} : null;
     const hue = idHash(b.id);
     tint.setRGB(
       0.92 + (hue % 20) / 20 * 0.12,
@@ -7550,6 +7571,16 @@ export function buildTown(data, scene) {
     else if (b.kind === "school") height = addSchool(b);
     else height = addShed(b);
     if (savedMats) Object.assign(mats, savedMats);
+    if (activeChange) {
+      const {group} = activeChange;
+      group.name = "time-change:" + b.id;
+      // Some landmark glass and decorative objects are added directly.
+      for (const child of scene.children.slice(firstChild)) group.add(child);
+      for (let i = firstSign; i < signs.length; i++) signs[i].parent = group;
+      changeGroups.set(b.id, activeChange);
+      activeChange = null;
+    }
+    if (options.buildingsOnly) continue;
 
     const fp = footprint(b);
     colliders.push({ ...fp, id: b.id });
@@ -7568,6 +7599,12 @@ export function buildTown(data, scene) {
       colorWrite: false,
     });
     picks.add(pick);
+  }
+
+  if (options.buildingsOnly) {
+    finishChanges();
+    addSigns();
+    return {changeGroups};
   }
 
   // Ground.
@@ -8688,7 +8725,7 @@ float pNoise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); f=f*f*(3.0-2.0*f);
 
   // Keep the street free of map-style painted labels in the immersive walk.
 
-  const mergeBucket = (map, parent) => {
+  function mergeBucket(map, parent) {
     for (const [mat, geos] of map) {
       if (!geos.length) continue;
       // A material that does not read vertex colours never uses the all-white colour list
@@ -8703,6 +8740,13 @@ float pNoise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); f=f*f*(3.0-2.0*f);
       parent.add(mesh);
     }
   };
+  function finishChanges() {
+    for (const {group,buckets} of changeGroups.values()) {
+      mergeBucket(buckets,group);
+      buckets.clear();
+      scene.add(group);
+    }
+  }
   // Merge static building parts. Fine muntins sit in a second mesh that the view hides from the air.
   mergeBucket(buckets, scene);
   const detail = new THREE.Group();
@@ -8710,6 +8754,7 @@ float pNoise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); f=f*f*(3.0-2.0*f);
   mergeBucket(detailBuckets, detail);
   scene.add(detail);
 
+  function addSigns() {
   for (const s of signs) {
     const tex = makeSignTexture(s.title, s.subtitle, s.style);
     const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.84, metalness: 0 });
@@ -8737,14 +8782,17 @@ float pNoise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); f=f*f*(3.0-2.0*f);
       group.add(board, mesh);
       if (!s.flush) group.add(bracketL, bracketR);
     }
-    scene.add(group);
+    (s.parent || scene).add(group);
   }
+  }
+  finishChanges();
+  addSigns();
 
   scene.add(picks);
 
   const updatePeople = addPeople(data, scene, groundYear, colliders, modernPaved, allTrees);
 
-  return { colliders, picks, materials: mats, update: updatePeople };
+  return { colliders, picks, materials: mats, update: updatePeople, changeGroups };
 }
 
 const streetLabelCache = new Map();

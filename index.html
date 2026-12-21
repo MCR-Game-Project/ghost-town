@@ -120,6 +120,14 @@
         </div>
       </div>
 
+      <section id="time-change" hidden aria-label="Historical change">
+        <button type="button" id="change-close" aria-label="Close animation">×</button>
+        <h2 id="change-title"></h2>
+        <p id="change-detail"></p>
+        <div class="change-progress-row"><progress id="change-progress" value="0" max="100" aria-label="Animation progress"></progress><span id="change-phase" role="status"></span></div>
+        <div class="change-buttons"><button type="button" id="change-pause" hidden>Pause</button><button type="button" id="change-replay" hidden>Replay</button></div>
+      </section>
+
       <div id="welcome" hidden role="status" aria-live="polite">
         <p id="welcome-text"></p>
       </div>
