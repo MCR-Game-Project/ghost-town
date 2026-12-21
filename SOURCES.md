@@ -980,3 +980,10 @@ documentary photographs of these buildings. Shops remain exterior-only views.
 Generated visual materials are in `public/visuals/`, compressed as WebP; these
 are rendering assets, not historical source photos. The original town data,
 photo collection and historic-source designations are unchanged.
+
+### Landmark timeline corrections (December 2026; from Timewalk testing)
+
+- The 1954 centennial (PDF pp. 24, 57) identifies the Chain building, constructed in 1902, at West Main near Hail, and identifies the two preceding storefronts. Mark Rauschert recalls the Democrat on the 300 block of East Main in the 1970s, and a later Illinois Press Association newspaper directory lists 358 East Main. The model uses 1970 as a provisional display date, not a verified relocation year; storefront appearance and parcel registration remain estimates.
+- The Opera House opened in 1882 upstairs above Sperling's; the centennial (PDF pp. 16–17, 55) records its capacity and location. Its exact bay, dimensions and sign design remain interpretive.
+- Centennial pp. 26, 121 describe the early Cole Block post office, then a location on East Hurst. The reconstructed East Hurst doorway and approximately 1881 transfer are tentative; the federal post office at 223 E Hail is shown from 1939, the date of its New Deal artwork, not a verified opening date.
+- The Cole Block was demolished by 1954 (centennial p. 57); the 1960 model stop provisionally adds the Farmers & Merchants building on this corner based on Mark's recollection and the bank's 484 East Main address. Replacement building appearance and completion date remain estimates. Rand McNally's 1936 Bankers Directory records the sale of First National to Farmers & Merchants in December 1932.

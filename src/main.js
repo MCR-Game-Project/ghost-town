@@ -1,3 +1,4 @@
+import { correctLandmarks } from "./historic-landmarks.js";
 import * as THREE from "three";
 import { resolveStartYear } from "./start-year.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -1489,6 +1490,20 @@ function disposeTown() {
   disposeObjects(doomed);
 }
 
+function refreshLandmarkPlaces() {
+  const select = document.getElementById("places");
+  if (!select || !town?.places) return;
+  const selected = select.value;
+  select.replaceChildren();
+  for (const place of town.places) {
+    const option = document.createElement("option");
+    option.value = place.id;
+    option.textContent = place.name;
+    select.appendChild(option);
+  }
+  if (town.places.some(place => place.id === selected)) select.value = selected;
+}
+
 function mountTown(builtYear, sliderYear = builtYear, source = "user") {
   const previous = town;
   disposeTown();
@@ -1520,6 +1535,7 @@ function mountTown(builtYear, sliderYear = builtYear, source = "user") {
   if (builtYear >= 1970) applyTownPatch(data, townPatches[1970]);
   if (builtYear >= 1980) applyTownPatch(data, townPatches[1980]);
   if (builtYear >= 2010) applyTownPatch(data, townPatches[2010]);
+  correctLandmarks(data, sliderYear);
   // The 1960 stop still has the Mickelberry plant. It burned on 26 February 1965.
   // Years 1965 through 1969 keep only the cold room and the shed. 1970 drops those too.
   if (sliderYear >= 1965 && sliderYear < 1970) {
@@ -1545,7 +1561,7 @@ function mountTown(builtYear, sliderYear = builtYear, source = "user") {
     { id: "cole-close", name: "Cole Building · storefront", x: -58, z: -174, look: [-58, -214], blurb: "Cole Building site; select 1900 for the detailed reconstruction." },
     { id: "east-400-overview", name: "400 block · East Main", x: -50, z: -120, look: [-350, -201], blurb: "Walk along the historic block toward Hurst." },
     { id: "east-400-shops", name: "400 block · shops", x: -252, z: -173, look: [-252, -220], blurb: "Boston Store site and neighboring shops; select 1900 for detailed interiors." },
-    { id: "east-400-bank", name: "Bank of Bushnell & Opera House", x: -364, z: -122, look: [-305, -217], blurb: "Bank and Opera House sites." },
+    { id: "east-400-bank", name: "Bank of Bushnell · Hurst corner", x: -364, z: -122, look: [-305, -217], blurb: "Bank of Bushnell site." },
   ];
   data.places.push(...detailPlaces.filter(place => !data.places.some(p => p.id === place.id)));
   if (sliderYear >= 1900 && sliderYear < 1920) {
@@ -1595,6 +1611,7 @@ function mountTown(builtYear, sliderYear = builtYear, source = "user") {
   const quality = document.getElementById("quality");
   if (quality) applyQuality(quality.value);
   placePhotoMarkers();
+  refreshLandmarkPlaces();
   if (source === "example" && example?.stage === "before") beforeExampleMounted();
   else if (detailed && example) {
     example.stage="playing";
@@ -1617,6 +1634,7 @@ onCensusYear = (year, source = "user") => {
     bands.push("pave-" + paveYears.filter((y) => value >= y).length);
     if (value >= 1938) bands.push("blacktop");
     // preview/vehicles: cars, street lamps, rolling stock, and wagons change with the slider year.
+    bands.push("landmarks-" + [1881, 1882, 1885, 1902, 1933, 1939, 1955].filter(y => value >= y).length);
     bands.push(vehicleBand(value));
     bands.push(peopleBand(value));
     return bands.join("|") || "same";
@@ -1786,12 +1804,6 @@ async function main() {
   mountTown(builtTownYear(sliderYear), sliderYear);
 
   const select = document.getElementById("places");
-  for (const place of town.places) {
-    const option = document.createElement("option");
-    option.value = place.id;
-    option.textContent = place.name;
-    select.appendChild(option);
-  }
   select.addEventListener("change", () => {
     const place = town.places.find((item) => item.id === select.value);
     if (place) goToPlace(place);
