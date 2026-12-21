@@ -968,3 +968,15 @@ The building footprint is measured from ESRI ArcGIS World Imagery (zoom-19 tiles
 **Buildings removed, and the ones Mark remembered that were never in the model.** Mark said three or four smaller buildings between Giants Food Store and the hotel came down for the Center. On the February 1912 Sanborn sheet 3, block 71's West Main frontage was fully built up (shops west of the hotel, with street numbers in the 350s–370s). In the 1880–1980 model that stretch has only `harness-25` (2-story frame store, 22 by 50 feet, `x=-579`, `z=216`, an inferred stand-in immediately southwest of the hotel front), then a gap of about 146 feet to `roach-livery` (`x=-760`). `harness-25` sits on what is now the Center's parking (the Hurst-ward part of parcel 351), between the hotel site and 355 W. Main, so it is the building removed at 2010. `roach-livery` is west of the Center and is left in place. No other modeled storefronts occupied the 331–355 lots. The other two or three shops Mark remembered were never drawn, so they are not invented just to be demolished.
 
 **Giants Food Store.** No building named Giants, Giant, or Giant's Food Store is in the model. McDonough County parcels on this stretch of West Main do not use that name. A current Bushnell grocery, Ludlum Food Mart / Bushnell Market IGA, is at 1001 Cole Street, not West Main; Bushnell Food Mart is at 859 Cole Street. The Mid-Atlantic Giant Food chain does not operate in Illinois. The store Mark remembered was not located well enough to add, and it is not added.
+
+### High-detail 400 block of East Main (1900–1919)
+
+The enhanced walk uses the existing historical building IDs, positions, dimensions,
+bay counts, and facade records. The Cole Building retains the existing centennial
+photo-based reconstruction; the adjacent stores are based on their existing trade
+and facade metadata. Recessed windows, glass and joinery, storefront finishes,
+merchandise, room layouts, surface atlases and sky are interpretive, not new
+documentary photographs of these buildings. Shops remain exterior-only views.
+Generated visual materials are in `public/visuals/`, compressed as WebP; these
+are rendering assets, not historical source photos. The original town data,
+photo collection and historic-source designations are unchanged.

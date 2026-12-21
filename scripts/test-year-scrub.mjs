@@ -103,7 +103,7 @@ const meshWith = (tex) => new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THR
 }
 
 const textures = readFileSync(new URL("../src/textures.js", import.meta.url), "utf8");
-ok(/export function makeMaterials\(\) \{\s*const \{[\s\S]*?\} = sharedProceduralMaps\(\);/.test(textures), "makeMaterials reuses the procedural maps instead of painting them again");
+ok(/export function makeMaterials\(year=1900\) \{\s*const \{[\s\S]*?\} = sharedProceduralMaps\(\);/.test(textures), "makeMaterials reuses the procedural maps instead of painting them again");
 ok(/if \(proceduralMaps\) return proceduralMaps;/.test(textures) && /keepTexture\(/.test(textures), "the procedural maps are painted once and marked as shared");
 ok(!/Math\.random/.test(textures), "the procedural maps use no random numbers, so reusing them looks the same");
 const town = readFileSync(new URL("../src/town.js", import.meta.url), "utf8");

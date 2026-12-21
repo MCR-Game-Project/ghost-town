@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { resolveStartYear } from "./start-year.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { buildTown } from "./town.js";
+import { loadPhotographicSurfaces } from "./textures.js";
 import { ORIENT, platToEnu, worldToPlat } from "./orient.js";
 import { vehicleBand } from "./vehicles.js";
 import { peopleBand } from "./people.js";
@@ -23,7 +24,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMappingExposure = 1.02;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xb9d0e4);
@@ -80,17 +81,18 @@ scene.add(sky);
 const camera = new THREE.PerspectiveCamera(66, window.innerWidth / window.innerHeight, 0.25, 40000);
 camera.rotation.order = "YXZ";
 
-scene.add(new THREE.HemisphereLight(0xd5e4f4, 0x6d7a58, 0.55));
-const fill = new THREE.DirectionalLight(0xffd8b4, 0.32);
+scene.add(new THREE.HemisphereLight(0xe0ecff, 0x8b7c61, 0.83));
+const fill = new THREE.DirectionalLight(0xd0e4ff, 0.18);
 fill.position.set(120, 80, -40);
 scene.add(fill);
-const sun = new THREE.DirectionalLight(0xfff3dd, 2.35);
+const sun = new THREE.DirectionalLight(0xffe7bb, 2.75);
 sun.castShadow = true;
 sun.shadow.mapSize.set(shot ? 4096 : 2048, shot ? 4096 : 2048);
 sun.shadow.camera.near = 8;
 sun.shadow.camera.far = 2200;
 sun.shadow.bias = -0.0002;
-sun.shadow.normalBias = 0.06;
+sun.shadow.normalBias = 0.035;
+sun.shadow.radius = 2;
 scene.add(sun, sun.target);
 
 function bakeEnvironment() {
@@ -107,6 +109,34 @@ function bakeEnvironment() {
   scene.environment = map;
 }
 bakeEnvironment();
+
+// Use the illustrated sky in both the root and GitHub Pages builds. Retain
+// the procedural sky and lighting if an optional visual asset fails to load.
+async function loadPhotographicSky() {
+  try {
+    const texture = await new THREE.TextureLoader().loadAsync(
+      `${import.meta.env.BASE_URL}visuals/afternoon-sky.webp`,
+    );
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.mapping = THREE.EquirectangularReflectionMapping;
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const previous = scene.environment;
+    try {
+      scene.environment = pmrem.fromEquirectangular(texture).texture;
+      scene.environmentIntensity = 0.65;
+      scene.environmentRotation.y = Math.PI;
+      scene.background = texture;
+      scene.backgroundIntensity = 1.05;
+      scene.backgroundRotation.y = Math.PI;
+      sky.visible = false;
+      previous?.dispose();
+    } finally {
+      pmrem.dispose();
+    }
+  } catch (error) {
+    console.warn("Using procedural sky:", error);
+  }
+}
 
 const orbit = new OrbitControls(camera, canvas);
 orbit.enableDamping = true;
@@ -982,9 +1012,9 @@ function frame() {
     player.z = Math.max(REACH_Z[0], Math.min(REACH_Z[1], player.z));
     applyWalkCamera();
     const feet = vPlat(player.x, 0, player.z);
-    sun.position.set(feet.x - 155, 72, feet.z + 100);
+    sun.position.set(feet.x + 34, 170, feet.z - 387);
     sun.target.position.copy(feet);
-    setShadow(260);
+    setShadow(220);
     describePlace();
     showBuilding();
   } else if (mode === "overview") {
@@ -1406,6 +1436,24 @@ function mountTown(builtYear, sliderYear = builtYear) {
       }
     }
   }
+  // The location menu is stable during time travel; each position remains
+  // usable even in an era before or after the particular business existed.
+  const detailPlaces = [
+    { id: "cole-close", name: "Cole Building · storefront", x: -58, z: -174, look: [-58, -214], blurb: "Cole Building site; select 1900 for the detailed reconstruction." },
+    { id: "east-400-overview", name: "400 block · East Main", x: -50, z: -120, look: [-350, -201], blurb: "Walk along the historic block toward Hurst." },
+    { id: "east-400-shops", name: "400 block · shops", x: -252, z: -173, look: [-252, -220], blurb: "Boston Store site and neighboring shops; select 1900 for detailed interiors." },
+    { id: "east-400-bank", name: "Bank of Bushnell & Opera House", x: -364, z: -122, look: [-305, -217], blurb: "Bank and Opera House sites." },
+  ];
+  data.places.push(...detailPlaces.filter(place => !data.places.some(p => p.id === place.id)));
+  if (sliderYear >= 1900 && sliderYear < 1920) {
+    const blockIds = new Set(["grocery-0", "dry-goods-1", "millinery-2", "hardware-3", "boots---shoes-4",
+      "bakery-5", "barber-6", "zook---johnson-7", "furniture-8", "bushnell-house-9", "cole-building-10"]);
+    for (const building of data.buildings) {
+      if (blockIds.has(building.id)) {
+        building.notes = (building.notes || "") + " High-detail rendering follows the existing footprint and facade record; undocumented finishes, glass, joinery and room contents are interpretive. Shops are viewed from outside.";
+      }
+    }
+  }
   town = data;
   data.meta = data.meta || {};
   data.meta.shownYear = builtYear;
@@ -1528,6 +1576,10 @@ async function loadStats(yearsPromise, openingYear) {
 
 async function main() {
   bindStats();
+  const visualsPromise = Promise.all([
+    loadPhotographicSurfaces(import.meta.env.BASE_URL),
+    loadPhotographicSky(),
+  ]);
   const yearsPromise = fetchYears();
   yearsPromise.catch(() => {});
   const files = [
@@ -1591,6 +1643,7 @@ async function main() {
   const yearsData = await yearsPromise.catch(() => null);
   const sliderYear = resolveStartYear(params.get("year"), yearsData);
   shownSliderYear = sliderYear;
+  await visualsPromise;
   mountTown(builtTownYear(sliderYear), sliderYear);
 
   const select = document.getElementById("places");

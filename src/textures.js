@@ -55,6 +55,55 @@ function normalsFromHeight(height, w, h, scale) {
   return texFromImageData(img, THREE.LinearSRGBColorSpace);
 }
 
+// Photo-style surface atlases are generated specifically for this reconstruction.
+let photographic = {};
+export function photoSurface(name) { return photographic[name]; }
+
+function photoTile(image, x, y, kind, cols=2, rows=2) {
+  const size = 512, w = image.naturalWidth / cols, h = image.naturalHeight / rows;
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const ctx = c.getContext("2d",{willReadFrequently:true});
+  ctx.drawImage(image,x*w,y*h,w,h,0,0,size,size);
+  if(kind==="display"){
+    const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=12;keepTexture(map);return {map};
+  }
+  const pixels = ctx.getImageData(0,0,size,size);
+  const height = new Float32Array(size*size);
+  const rough = new Float32Array(size*size);
+  for (let i=0;i<height.length;i++) {
+    const r=pixels.data[i*4]/255,g=pixels.data[i*4+1]/255,b=pixels.data[i*4+2]/255;
+    const l=r*.2126+g*.7152+b*.0722;
+    height[i]=kind==="brick"?l*.22+(Math.max(r,g,b)-Math.min(r,g,b))*.95:l*.68;
+    rough[i]= kind==="wood" ? .84+l*.10 : .86+l*.13;
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.wrapS=map.wrapT=THREE.RepeatWrapping;
+  map.anisotropy=16;
+  const result={map,normalMap:normalsFromHeight(height,size,size,kind==="brick"?4.0:2.7),roughnessMap:roughnessFrom(rough,size,size)};
+  for(const texture of Object.values(result))keepTexture(texture);
+  return result;
+}
+export async function loadPhotographicSurfaces(baseUrl = "./") {
+  const image = src => new Promise((resolve,reject)=>{
+    const im = new Image(); im.onload=()=>resolve(im); im.onerror=reject; im.src=src;
+  });
+  const groups=[
+    [`${baseUrl}visuals/masonry-wood-earth.webp`, [["brick",0,0,"brick"],["buff",1,0,"brick"],["wood",0,1,"wood"],["dirt",1,1,"ground"]]],
+    [`${baseUrl}visuals/siding-street-grass.webp`, [["siding",0,0,"wood"],["asphalt",1,0,"ground"],["concrete",0,1,"ground"],["grass",1,1,"ground"]]],
+    [`${baseUrl}visuals/shop-displays.webp`, [["shopGeneral",0,0,"display"],["shopDry",1,0,"display"],["shopHardware",0,1,"display"],["shopMidcentury",1,1,"display"]]],
+    [`${baseUrl}visuals/architectural-surfaces.webp`, [["ashlar",0,0,"stone"],["paint",1,0,"wood"],["corniceMetal",0,1,"metal"],["windowRoom",1,1,"display"]]],
+    [`${baseUrl}visuals/cole-landmark.webp`, [["coleBrick",0,0,"brick"],["coleOak",1,0,"wood"],["coleBank",0,1,"display"],["coleShop",1,1,"display"]]],
+    [`${baseUrl}visuals/block-interiors.webp`, [["blockDry",0,0,"display"],["blockHats",1,0,"display"],["blockDrug",2,0,"display"],["blockBakery",3,0,"display"],["blockBarber",0,1,"display"],["blockHardware",1,1,"display"],["blockFurniture",2,1,"display"],["blockHotel",3,1,"display"]],4,2]
+  ];
+  await Promise.allSettled(groups.map(async ([url, tiles,cols=2,rows=2])=>{
+    const img=await image(url);
+    for(const [name,x,y,kind] of tiles)photographic[name]=photoTile(img,x,y,kind,cols,rows);
+  }));
+  return Object.keys(photographic).length;
+}
+
 function roughnessFrom(values, w, h) {
   const img = new ImageData(w, h);
   const d = img.data;
@@ -683,7 +732,9 @@ function worldGround(kind, across) {
   const deep = kind === "park" ? "vec3(0.24, 0.36, 0.14)" : "vec3(0.30, 0.44, 0.18)";
   const light = kind === "park" ? "vec3(0.38, 0.50, 0.20)" : "vec3(0.46, 0.58, 0.24)";
   const acrossExpr = across === "x" ? "uv.x" : "uv.y";
+  const detail=photoSurface(grass||prairie?"grass":"dirt");
   mat.onBeforeCompile = (shader) => {
+    if(detail) shader.uniforms.gDetail = {value:detail.map};
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vGWorld;\nvarying vec2 vGUv;")
       .replace("#include <uv_vertex>", "#include <uv_vertex>\nvGUv = uv;")
@@ -692,6 +743,7 @@ function worldGround(kind, across) {
       .replace("#include <common>", `#include <common>
 varying vec3 vGWorld;
 varying vec2 vGUv;
+${detail ? "uniform sampler2D gDetail;" : ""}
 float gHash(vec2 p) {
   p = fract(p * vec2(123.34, 345.45));
   p += dot(p, p + 34.345);
@@ -744,13 +796,14 @@ vec3 gAlbedo(vec3 world, vec2 uv) {
   soil += (fine - 0.5) * 0.08;
   ${ruts ? `float across = ${acrossExpr};
   float along = ${across === "x" ? "uv.y" : "uv.x"};
-  float rut = exp(-pow((across - 0.34) / 0.07, 2.0)) + exp(-pow((across - 0.66) / 0.07, 2.0));
+  float rut = exp(-pow((across - .29) / .026, 2.0)) + exp(-pow((across - .37) / .026, 2.0))
+       + exp(-pow((across - .63) / .026, 2.0)) + exp(-pow((across - .71) / .026, 2.0));
   float wobble = sin(along * 36.0 + broad * 5.0) * 0.015;
   rut = max(rut, exp(-pow((across - 0.34 - wobble) / 0.04, 2.0)) * 0.65);
-  soil *= 1.0 - rut * 0.28;
+  soil *= 1.0 - clamp(rut,0.,1.) * 0.28;
   float gravel = smoothstep(0.72, 0.95, fine);
   soil = mix(soil, soil * vec3(1.15, 1.08, 0.95), gravel * 0.22);
-  float shoulder = smoothstep(0.0, 0.08, across) * smoothstep(1.0, 0.92, across);
+  float shoulder = smoothstep(0.0, 0.08, across) * (1.0 - smoothstep(.92,1.,across));
   soil = mix(soil * 0.72, soil, shoulder);` : ""}
   return soil;`}
 }
@@ -762,9 +815,22 @@ ${dirtPatch ? `float gPatchAlpha(vec3 world, vec2 uv) {
   float edge = length(q) * 0.36 + boxDist * 0.68 + (n1 - 0.5) * 0.32 + (n2 - 0.5) * 0.14;
   return 0.95 * (1.0 - smoothstep(0.28, 0.86, edge));
 }` : ""}`)
-      .replace("#include <color_fragment>", `#include <color_fragment>\ndiffuseColor.rgb *= gAlbedo(vGWorld, vGUv);${dirtPatch ? "\ndiffuseColor.a *= gPatchAlpha(vGWorld, vGUv);" : ""}`);
+      .replace("#include <color_fragment>", `#include <color_fragment>\ndiffuseColor.rgb *= gAlbedo(vGWorld, vGUv);
+${detail ? `vec2 groundUV = vGWorld.xz / ${grass||prairie?"3.7":"4.4"};
+vec3 fineSurface = texture2D(gDetail,groundUV).rgb;
+vec3 broadSurface = texture2D(gDetail,groundUV*.57+vec2(.17,.34)).rgb;
+float texL = dot(mix(fineSurface,broadSurface,.28),vec3(.2126,.7152,.0722));
+diffuseColor.rgb *= clamp(.40 + texL * 2.55,.50,1.48);` : ""}${dirtPatch ? "\ndiffuseColor.a *= gPatchAlpha(vGWorld, vGUv);" : ""}`)
+      .replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
+      ${detail ? `
+        float grainHeight=texL*${grass||prairie?".055":".115"};
+        vec3 dpdx=dFdx(-vViewPosition),dpdy=dFdy(-vViewPosition);
+        vec3 r1=cross(dpdy,normal),r2=cross(normal,dpdx);
+        float determinant=dot(dpdx,r1);
+        vec3 perturb=sign(determinant)*(dFdx(grainHeight)*r1+dFdy(grainHeight)*r2);
+        normal=normalize(max(abs(determinant),.000001)*normal-perturb);` : ""}`);
   };
-  mat.customProgramCacheKey = () => `ground-v5-${key}`;
+  mat.customProgramCacheKey = () => `ground-v7-${key}-${Boolean(detail)}`;
   mat.userData.ground = key;
   return mat;
 }
@@ -783,6 +849,35 @@ function std(opts) {
   return mat;
 }
 
+// Broad-scale age, rain traces and darker ground-contact masonry break up
+// the uniform repeated brick without changing a historic facade's color palette.
+function agedFacade(mat, amount=.20) {
+  const key="architecture-age-"+amount;
+  mat.onBeforeCompile=shader=>{
+    const common="#include <common>";
+    shader.vertexShader=shader.vertexShader.replace(common,common+"\nvarying vec3 vArchPos;")
+      .replace("#include <project_vertex>","#include <project_vertex>\nvArchPos=(modelMatrix*vec4(transformed,1.0)).xyz;");
+    shader.fragmentShader=shader.fragmentShader.replace(common,common+`
+      varying vec3 vArchPos;
+      float ahash(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
+      float anoise(vec3 p){
+        vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+        return mix(mix(mix(ahash(i),ahash(i+vec3(1,0,0)),f.x),mix(ahash(i+vec3(0,1,0)),ahash(i+vec3(1,1,0)),f.x),f.y),
+          mix(mix(ahash(i+vec3(0,0,1)),ahash(i+vec3(1,0,1)),f.x),mix(ahash(i+vec3(0,1,1)),ahash(i+vec3(1,1,1)),f.x),f.y),f.z);
+      }`)
+      .replace("#include <color_fragment>",`#include <color_fragment>
+        vec3 ap=vArchPos;
+        float cloud=anoise(ap*.22)*.68+anoise(ap*.92)*.32;
+        float rain=pow(anoise(ap*vec3(1.25,.085,1.25)),3.);
+        float damp=1.-smoothstep(.15,3.2,ap.y);
+        float age=clamp(1.-${amount.toFixed(3)}*(cloud*.68+rain*.68+damp*1.10),.54,1.);
+        diffuseColor.rgb*=age;
+        diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.86,.89,.91),rain*${amount.toFixed(3)}*.65);`);
+  };
+  mat.customProgramCacheKey=()=>key;
+  return mat;
+}
+
 // The procedural maps are the same for every year (they use a fixed hash, not
 // random numbers), so they are painted once and reused on every year change.
 // Painting them again on each change made Safari run out of memory.
@@ -791,18 +886,18 @@ let proceduralMaps = null;
 function sharedProceduralMaps() {
   if (proceduralMaps) return proceduralMaps;
   proceduralMaps = {
-    brickTex: brickMaps(),
-    buffTex: brickMaps("buff"),
+    brickTex: photoSurface("brick") || brickMaps(),
+    buffTex: photoSurface("buff") || brickMaps("buff"),
     greenTex: brickMaps("green"),
-    sidingTex: sidingMaps(0.2),
+    sidingTex: photoSurface("siding") || sidingMaps(0.2),
     boardBattenTex: boardBattenMaps(),
     shingleTex: shingleMaps(),
     tanShingleTex: shingleMaps("tan"),
     tinTex: tinMaps(),
     stoneTex: stoneMaps(),
     rusticTex: rusticStoneMaps(),
-    plankTex: plankMaps(),
-    dirtTex: groundMaps(false),
+    plankTex: photoSurface("wood") || plankMaps(),
+    dirtTex: photoSurface("dirt") || groundMaps(false),
     ballastTex: ballastMaps(),
     trackBedTex: trackBedMaps(),
     awningTex: awningMaps(),
@@ -815,15 +910,15 @@ function sharedProceduralMaps() {
   return proceduralMaps;
 }
 
-export function makeMaterials() {
+export function makeMaterials(year=1900) {
   const {
     brickTex, buffTex, greenTex, sidingTex, boardBattenTex, shingleTex, tanShingleTex, tinTex,
     stoneTex, rusticTex, plankTex, dirtTex, ballastTex, trackBedTex, awningTex, picketTex,
   } = sharedProceduralMaps();
 
-  const brickFeet = { u: 2.67, v: 1.78 };
+  const brickFeet = photoSurface("brick") ? { u: 2.05, v: 1.78 } : { u: 2.67, v: 1.78 };
   const brick = (color) =>
-    std({
+    agedFacade(std({
       map: brickTex.map,
       normalMap: brickTex.normalMap,
       roughnessMap: brickTex.roughnessMap,
@@ -831,12 +926,12 @@ export function makeMaterials() {
       roughness: 1,
       uvFeet: brickFeet,
       vary: true,
-      normalScale: 1.5,
-    });
+      normalScale: 1.35,
+    }),.27);
 
   const sidingFeet = { u: 8, v: 3.2 };
   const siding = (color) =>
-    std({
+    agedFacade(std({
       map: sidingTex.map,
       normalMap: sidingTex.normalMap,
       roughnessMap: sidingTex.roughnessMap,
@@ -845,7 +940,7 @@ export function makeMaterials() {
       uvFeet: sidingFeet,
       vary: true,
       normalScale: 0.65,
-    });
+    }),.17);
   const sidingSized = (color, uvFeet) =>
     std({
       map: sidingTex.map,
@@ -884,26 +979,58 @@ export function makeMaterials() {
       normalScale: 0.7,
     });
 
+  const paint=photoSurface("paint"),ashlar=photoSurface("ashlar"),metal=photoSurface("corniceMetal");
+  const painted=(color)=>agedFacade(std({color,map:paint?.map||null,normalMap:paint?.normalMap||null,roughnessMap:paint?.roughnessMap||null,normalScale:.34,roughness:.86,uvFeet:{u:2.4,v:2.4}}),.12);
+  const moldStone=(color)=>agedFacade(std({color,map:ashlar?.map||null,normalMap:ashlar?.normalMap||null,roughnessMap:ashlar?.roughnessMap||null,normalScale:.46,roughness:.94,uvFeet:{u:2.2,v:2.2}}),.15);
+  const metalTrim=(color)=>agedFacade(std({color,normalMap:metal?.normalMap||null,roughnessMap:metal?.roughnessMap||null,normalScale:.32,roughness:.78,metalness:.12,uvFeet:{u:2.8,v:2.8}}),.12);
+
+  const displayEra=year<1880?null:year<1926?"shopGeneral":year<1946?"shopHardware":"shopMidcentury";
+  const shopPane=(alternate=false)=>{
+    const display=photoSurface(alternate&&year>=1880&&year<1926?"shopDry":displayEra);
+    const mat=std({color:"#242c2f",roughness:.31,metalness:.08,envMapIntensity:.75,uvFeet:{u:8,v:8}});
+    mat.userData.isShopGlass=true;
+    mat.onBeforeCompile=shader=>{
+      if(display)shader.uniforms.uDisplay={value:display.map};
+      const head="#include <common>";
+      shader.vertexShader=shader.vertexShader.replace(head,"#define USE_UV\n"+head);
+      shader.fragmentShader=shader.fragmentShader.replace(head,"#define USE_UV\n"+head+(display?"\nuniform sampler2D uDisplay;":""))
+      .replace("#include <color_fragment>",`#include <color_fragment>
+        vec2 paneUV=clamp(vUv,vec2(.005),vec2(.995));
+        float pane=clamp(paneUV.y,0.,1.);
+        vec3 room=${display?"texture2D(uDisplay,paneUV).rgb*.70":"vec3(.05,.06,.055)"};
+        float edge=smoothstep(0.,.065,min(min(paneUV.x,1.-paneUV.x),min(paneUV.y,1.-paneUV.y)));
+        room *= mix(.45,1.,edge);
+        vec3 glint=vec3(.19,.23,.27)*smoothstep(.38,1.,pane)*.40;
+        diffuseColor.rgb=room+glint;`)
+      .replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
+        roughnessFactor=mix(.33,.17,smoothstep(.3,.95,clamp(vUv.y,0.,1.)));`)
+      .replace("#include <emissivemap_fragment>",`#include <emissivemap_fragment>
+        ${display?"totalEmissiveRadiance+=texture2D(uDisplay,clamp(vUv,vec2(.005),vec2(.995))).rgb*.12;":""}`);
+    };
+    mat.customProgramCacheKey=()=> "shop-display-v3-"+Boolean(display)+"-"+(alternate?1:0);
+    return mat;
+  };
+
   return {
     brick: {
-      red: brick("#9a4034"),
-      dark: brick("#7d332c"),
-      soft: brick("#a85a3e"),
+      red: brick(photoSurface("brick") ? "#ffe9db" : "#9a4034"),
+      dark: brick(photoSurface("brick") ? "#c9b4ae" : "#7d332c"),
+      soft: brick(photoSurface("brick") ? "#ffe6ce" : "#a85a3e"),
       // Muted, weathered brick (the multiplier lifts green and blue against the red brick map) for the photo-matched centennial buildings (round 3).
-      weathered: brick("#9ef2ff"),
-      muted: brick("#b8d2d8"),
-      smoke: brick("#7ec2cc"),
+      weathered: brick(photoSurface("brick") ? "#d5d8d5" : "#9ef2ff"),
+      muted: brick(photoSurface("brick") ? "#e0dedb" : "#b8d2d8"),
+      smoke: brick(photoSurface("brick") ? "#b4b9bc" : "#7ec2cc"),
       // Light painted or stuccoed brick (Hendee engraving, p.25): the brick shows only in relief.
-      cream: std({
+      cream: agedFacade(std({
         normalMap: buffTex.normalMap,
         color: "#ecdcc0",
         roughness: 1,
         uvFeet: brickFeet,
         vary: true,
         normalScale: 0.55,
-      }),
+      }),.18),
       // Drab, smoke-dulled buff (West Side School, p.71).
-      drab: std({
+      drab: agedFacade(std({
         map: buffTex.map,
         normalMap: buffTex.normalMap,
         roughnessMap: buffTex.roughnessMap,
@@ -912,8 +1039,8 @@ export function makeMaterials() {
         uvFeet: brickFeet,
         vary: true,
         normalScale: 0.8,
-      }),
-      buff: std({
+      }),.18),
+      buff: agedFacade(std({
         map: buffTex.map,
         normalMap: buffTex.normalMap,
         roughnessMap: buffTex.roughnessMap,
@@ -922,8 +1049,8 @@ export function makeMaterials() {
         uvFeet: brickFeet,
         vary: true,
         normalScale: 0.8,
-      }),
-      green: std({
+      }),.18),
+      green: agedFacade(std({
         map: greenTex.map,
         normalMap: greenTex.normalMap,
         roughnessMap: greenTex.roughnessMap,
@@ -932,7 +1059,7 @@ export function makeMaterials() {
         uvFeet: brickFeet,
         vary: true,
         normalScale: 0.8,
-      }),
+      }),.18),
     },
     siding: {
       white: siding("#f4efe4"),
@@ -974,7 +1101,7 @@ export function makeMaterials() {
       lightGray: sidingSized("#cfcdc9", wideFeet),
     },
     shutter1880: sidingSized("#354138", narrowFeet),
-    concreteBase: std({ color: "#a8a49c", roughness: 0.92, uvFeet: { u: 8, v: 4 } }),
+    concreteBase: std({ ...(photoSurface("concrete") || {}), color: photoSurface("concrete") ? "#eee8df" : "#a8a49c", roughness: 0.92, uvFeet: { u: 5, v: 5 }, normalScale: .6 }),
     boardBatten: {
       weathered: boardBatten("#9d8e7a"),
       gray: boardBatten("#aba497"),
@@ -1012,7 +1139,7 @@ export function makeMaterials() {
       roughnessMap: plankTex.roughnessMap,
       color: "#ffffff",
       roughness: 1,
-      uvFeet: { u: 10, v: 1.35 },
+      uvFeet: photoSurface("wood") ? { u: 8, v: 3.9 } : { u: 10, v: 1.35 },
       normalScale: 0.7,
     }),
     dirt: worldGround("dirt", "y"),
@@ -1072,94 +1199,53 @@ export function makeMaterials() {
       side: THREE.DoubleSide,
       uvFeet: { u: 0.62, v: 3.35 },
     }),
-    trim: std({ color: "#f3ead7", roughness: 0.72, uvFeet: { u: 6, v: 6 } }),
+    trim: painted("#f3ead7"),
     // Palette swaps for photo-matched buildings (facade.palette): muted cream paint,
     // weathered stone, dark iron/painted wood, and a dull brick-red stone for hoods.
-    trimCream: std({ color: "#d6cab2", roughness: 0.85, uvFeet: { u: 6, v: 6 } }),
-    trimStone: std({ color: "#a59a86", roughness: 0.92, uvFeet: { u: 4, v: 4 } }),
-    trimIron: std({ color: "#3b332d", roughness: 0.75, uvFeet: { u: 4, v: 4 } }),
-    trimBrown: std({ color: "#5a4535", roughness: 0.8, uvFeet: { u: 4, v: 4 } }),
-    trimBrick: std({ color: "#6a4239", roughness: 0.9, uvFeet: { u: 2, v: 2 } }),
-    trimWhite: std({ color: "#e8e1d2", roughness: 0.82, uvFeet: { u: 6, v: 6 } }),
-    trimDark: std({ color: "#4a3424", roughness: 0.7, uvFeet: { u: 4, v: 4 } }),
-    voussoir: std({ color: "#8a4036", roughness: 0.86, uvFeet: { u: 2, v: 2 } }),
+    trimCream: painted("#d6cab2"),
+    trimStone: moldStone("#a59a86"),
+    trimIron: metalTrim("#3b332d"),
+    trimBrown: painted("#5a4535"),
+    trimBrick: moldStone("#6a4239"),
+    trimWhite: painted("#e8e1d2"),
+    trimDark: metalTrim("#4a3424"),
+    voussoir: moldStone("#8a4036"),
+    doorBrass: std({color:"#a68b50",metalness:.74,roughness:.37}),
     reveal: std({ color: "#1c140f", roughness: 0.95, uvFeet: { u: 4, v: 4 } }),
     glass: (() => {
-      const mat = std({
-        color: "#6d8290",
-        roughness: 0.4,
-        metalness: 0.22,
-        envMapIntensity: 1.15,
-        emissive: "#000000",
-        emissiveIntensity: 0,
-        uvFeet: { u: 8, v: 8 },
-      });
-      // vUv.y runs 0 at the bottom of each pane to 1 at the top.
-      mat.onBeforeCompile = (shader) => {
-        const mark = "#include <common>";
-        const withUv = "#define USE_UV\n#include <common>";
-        shader.vertexShader = shader.vertexShader.replace(mark, withUv);
-        shader.fragmentShader = shader.fragmentShader
-          .replace(mark, withUv)
-          .replace(
-            "#include <color_fragment>",
-            `#include <color_fragment>
-             float pane = clamp(vUv.y, 0.0, 1.0);
-             float u = clamp(vUv.x, 0.0, 1.0);
-             vec3 sky = vec3(0.60, 0.72, 0.82);
-             vec3 leaf = vec3(0.34, 0.46, 0.28);
-             vec3 room = vec3(0.25, 0.29, 0.31);
-             float trees = smoothstep(0.58, 0.12, pane) * (0.58 + 0.42 * sin(u * 15.0 + 1.3) * cos(u * 6.2));
-             vec3 lower = mix(room, leaf, clamp(trees, 0.0, 1.0));
-             lower = mix(lower, sky, 0.26);
-             diffuseColor.rgb = mix(lower, sky, smoothstep(0.32, 0.84, pane));`,
-          )
-          .replace(
-            "#include <roughnessmap_fragment>",
-            `#include <roughnessmap_fragment>
-             float paneR = clamp(vUv.y, 0.0, 1.0);
-             float uR = clamp(vUv.x, 0.0, 1.0);
-             float treesR = smoothstep(0.58, 0.12, paneR) * (0.58 + 0.42 * sin(uR * 15.0 + 1.3) * cos(uR * 6.2));
-             roughnessFactor = mix(0.58, 0.06, smoothstep(0.28, 0.9, paneR));
-             roughnessFactor = mix(roughnessFactor, 0.46, clamp(treesR, 0.0, 1.0) * 0.5);`,
-          );
+      // A glass sash is dark at normal incidence, with stronger reflected sky
+      // at glancing angles. Curtains / shades are photo-based surface detail,
+      // not invented navigable rooms. Appearance varies per facade.
+      const roomMap=photoSurface("windowRoom")?.map;
+      const mat=std({color:"#242a29",roughness:.32,metalness:.20,envMapIntensity:.36,uvFeet:{u:8,v:8}});
+      mat.onBeforeCompile=shader=>{
+        const head="#include <common>",uv="#define USE_UV\n"+head+"\nvarying vec3 vWindowPos;";
+        if(roomMap)shader.uniforms.uWindowRoom={value:roomMap};
+        shader.vertexShader=shader.vertexShader.replace(head,uv)
+          .replace("#include <project_vertex>","#include <project_vertex>\nvWindowPos=(modelMatrix*vec4(transformed,1.0)).xyz;");
+        shader.fragmentShader=shader.fragmentShader.replace(head,uv+(roomMap?"\nuniform sampler2D uWindowRoom;":""))
+          .replace("#include <color_fragment>",`#include <color_fragment>
+            vec2 dp=clamp(vUv,vec2(.008),vec2(.992));
+            float variation=fract(sin(dot(floor(vWindowPos.xz*.23+vec2(.31,.18)),vec2(49.3,71.2)))*43758.5453);
+            float curtainMask=step(.39,variation);
+            vec3 interior=vec3(.022,.023,.020);
+            vec3 curtain=${roomMap?"texture2D(uWindowRoom,dp).rgb":"vec3(.09,.08,.065)"};
+            interior=mix(interior,curtain*.71,curtainMask*(.55+.26*variation));
+            float shade=step(.84,variation)*smoothstep(.59,.62,dp.y);
+            interior=mix(interior,vec3(.12,.108,.088),shade*.73);
+            float facing=abs(dot(normalize(vNormal),normalize(vViewPosition)));
+            float fresnel=.07+.30*pow(1.-clamp(facing,0.,1.),3.);
+            vec3 reflected=mix(vec3(.065,.085,.10),vec3(.22,.32,.42),smoothstep(.28,.95,dp.y));
+            float edge=smoothstep(0.,.07,min(min(dp.x,1.-dp.x),min(dp.y,1.-dp.y)));
+            diffuseColor.rgb=mix(interior,reflected,fresnel)*mix(.47,1.,edge);`)
+          .replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
+            roughnessFactor=mix(.40,.19,smoothstep(.3,.98,clamp(vUv.y,0.,1.)));`);
       };
-      mat.customProgramCacheKey = () => "glass-sky-pane4";
+      mat.customProgramCacheKey=()=>"architectural-glass-5-"+Boolean(roomMap);
       return mat;
     })(),
-    glassShop: (() => {
-      const mat = std({
-        color: "#1a242c",
-        roughness: 0.45,
-        metalness: 0.16,
-        envMapIntensity: 0.85,
-        emissive: "#000000",
-        emissiveIntensity: 0,
-        uvFeet: { u: 8, v: 8 },
-      });
-      mat.onBeforeCompile = (shader) => {
-        const mark = "#include <common>";
-        const withUv = "#define USE_UV\n#include <common>";
-        shader.vertexShader = shader.vertexShader.replace(mark, withUv);
-        shader.fragmentShader = shader.fragmentShader
-          .replace(mark, withUv)
-          .replace(
-            "#include <color_fragment>",
-            `#include <color_fragment>
-             float pane = clamp(vUv.y, 0.0, 1.0);
-             vec3 sky = vec3(0.38, 0.48, 0.56);
-             vec3 room = vec3(0.09, 0.11, 0.13);
-             diffuseColor.rgb = mix(room, sky, smoothstep(0.42, 0.96, pane));`,
-          )
-          .replace(
-            "#include <roughnessmap_fragment>",
-            `#include <roughnessmap_fragment>
-             roughnessFactor = mix(0.7, 0.08, smoothstep(0.4, 0.95, clamp(vUv.y, 0.0, 1.0)));`,
-          );
-      };
-      mat.customProgramCacheKey = () => "glass-shop-pane2";
-      return mat;
-    })(),
+    glassShop: shopPane(false),
+    glassShopAlt: shopPane(true),
     stone: std({
       map: stoneTex.map,
       normalMap: stoneTex.normalMap,
