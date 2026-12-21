@@ -1,3 +1,4 @@
+import { correctLandmarks } from "../src/historic-landmarks.js";
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -20,7 +21,7 @@ const townSource=read(1880),years=[1854,1860,1870,1890,1900,1905,1910,1920,1940,
 const townPatches=Object.fromEntries(years.map(y=>[y,read(y)]));
 townPatches.rural1880=read('rural-1880');
 for(const year of [1920,1950,1970]){const patch=townPatches[year],extra=read('rural-'+year);patch.add=[...(patch.add||[]),...(extra.add||[])];patch.streets=[...(patch.streets||[]),...(extra.streets||[])];if(extra.remove?.length)patch.remove=[...(patch.remove||[]),...extra.remove];}
-const getData=new Function('townSource','townPatches','mirrorPlat',yearCode+patchCode+';return (sliderYear)=>{const builtYear=builtTownYear(sliderYear);'+dataCode+';data.meta={...data.meta,shownYear:builtYear,sliderYear};return mirrorPlat(data);}')(townSource,townPatches,mirrorPlat);
+const getData=new Function('townSource','townPatches','mirrorPlat','correctLandmarks',yearCode+patchCode+';return (sliderYear)=>{const builtYear=builtTownYear(sliderYear);'+dataCode+';data.meta={...data.meta,shownYear:builtYear,sliderYear};return mirrorPlat(data);}')(townSource,townPatches,mirrorPlat,correctLandmarks);
 const cases=[[1870,1880,'bushnell-house-9','construction',-122,115],[1950,1960,'cole-building-10','demolition',-67,125],[1930,1940,'west-side-school-1897','fire',1280,-791]];
 for(const [from,to,id,event,x,z] of cases){
   const previous=getData(from),next=getData(to),plan=planTimeChange(previous,next,{x,z},14);
@@ -49,3 +50,22 @@ const limited=planTimeChange(before,after,{x:-122,z:115},6);
 assert(limited.incoming.length+limited.outgoing.length<=6);
 assert(!limited.outgoing.some(v=>v.kind==='fire'));
 console.log('PASS nearby animation limit and no unrecorded fires');
+
+const landmark=(year,id)=>getData(year).buildings.find(b=>b.id===id);
+assert.equal(landmark(1881,'hardware-3').name,'Hardware');
+assert.match(landmark(1882,'hardware-3').name,/Opera House/);
+assert.equal(landmark(1882,'hardware-3').facade.signs[0].text,'OPERA HOUSE');
+assert(!landmark(1901,'democrat-chain-1902'));
+assert.equal(landmark(1902,'democrat-chain-1902').sign,'THE DEMOCRAT');
+assert.equal(landmark(1969,'block72-1893-bakery').name,'Bakery');
+assert.equal(landmark(1970,'block72-1893-bakery').name,'The McDonough Democrat');
+assert.equal(landmark(1990,'block72-1893-bakery').name,'The McDonough Democrat');
+assert.equal(landmark(1970,'democrat-chain-1902').sign,'');
+assert.equal(landmark(1900,'hurst-east-buff').name,'Post Office · East Hurst');
+assert.equal(landmark(1940,'post-office-1939').name,'United States Post Office');
+assert(!landmark(1950,'farmers-merchants-rebuild'));
+assert.equal(landmark(1960,'farmers-merchants-rebuild').name,'Farmers & Merchants State Bank');
+for(const y of [1880,1881,1882,1900,1902,1931,1933,1939,1950,1960,1969,1970,1990,2010]){
+  const d=getData(y);assert.equal(new Set(d.buildings.map(b=>b.id)).size,d.buildings.length,'unique building IDs '+y);
+}
+console.log('PASS landmark chronology and unique IDs, including provisional 1970 Democrat relocation');
