@@ -816,3 +816,19 @@ a.button-link.ghost { color: var(--ink); background: transparent; border-color: 
 @media (max-width: 700px), (pointer: coarse) and (max-height: 520px) {
   #tools #drawer-share { display: block; }
 }
+
+/* Historical changes remain in the walk, not a separate page. */
+.change-examples {border-top:1px solid #c7b49d;padding-top:9px;margin-top:10px;display:grid;gap:5px;}
+#stats .change-examples p {font-weight:600;margin:0 0 2px;font-size:14px;}
+.change-examples button {width:100%;text-align:left;padding:6px 9px;font-size:13px;border:1px solid #b8a38b;background:#f2e7d3;color:var(--ink);}
+.change-examples button:hover {background:#e8d4b2;}
+#time-change {position:absolute;z-index:8;top:105px;left:50%;transform:translateX(-50%);width:min(390px,calc(100vw - 420px));min-width:250px;padding:12px 15px;background:var(--paper);border:1px solid var(--line);box-shadow:0 8px 22px #271a1240;}
+#time-change h2 {padding-right:24px;font-size:20px;}
+#time-change p {font-size:13px;line-height:1.4;margin:6px 0 8px;}
+#change-close {position:absolute;right:5px;top:4px;background:transparent;border:0;color:var(--ink);font:22px system-ui;padding:2px 7px;}
+.change-progress-row {display:flex;align-items:center;gap:8px;font:600 12px system-ui,sans-serif;}
+.change-progress-row progress {width:84px;accent-color:var(--brick);height:9px;}
+.change-buttons {display:flex;gap:7px;margin-top:8px;}
+.change-buttons button {font-size:13px;padding:4px 12px;}
+body.clean #time-change {display:none!important;}
+@media(max-width:720px){#time-change {top:148px;left:10px;transform:none;width:min(350px,calc(100vw - 20px));min-width:0;z-index:7;}#time-change h2{font-size:17px;}#time-change p{font-size:12px;}}

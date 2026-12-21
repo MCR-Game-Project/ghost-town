@@ -109,7 +109,7 @@ ok(!/Math\.random/.test(textures), "the procedural maps use no random numbers, s
 const town = readFileSync(new URL("../src/town.js", import.meta.url), "utf8");
 ok(/const box = \(mat, cx, cy, cz, w, h, d\) => \{\s*const geo = boxGeometry\(w, h, d\);/.test(town), "box() uses the cheap box");
 ok(/keepTexture\(tex\);\s*const record = \{ tex, aspect/.test(town), "street-name labels, cached across years, are marked as shared");
-const census = main.match(/onCensusYear = \(year\) => \{[\s\S]*?\n\};/)?.[0] || "";
+const census = main.match(/onCensusYear = \(year(?:, source = "user")?\) => \{[\s\S]*?\n\};/)?.[0] || "";
 ok(/setTimeout\(/.test(census) && /if \(waiting\) return;/.test(census), "a fast drag builds only the last year asked for, not every stop it passes");
 ok(/requestedBuiltYear \?\? shownBuiltYear/.test(census), "a year already on its way is not built twice");
 
