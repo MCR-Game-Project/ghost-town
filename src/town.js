@@ -1,7 +1,10 @@
+import {addEastMainLandmark,isEastMainLandmark} from "./east-main-landmark.js";
+import {addColeLandmark} from "./cole-landmark.js";
+import {addNaturalTrees,addFoundationShadows} from "./environment-detail.js";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { makeMaterials, makeSignTexture } from "./textures.js";
+import { makeMaterials, makeSignTexture, photoSurface } from "./textures.js";
 import { keepTexture } from "./dispose-town.js";
 import { mirrorPlat } from "./orient.js";
 import { drawFacadeSpec } from "./facade/assemble.js";
@@ -61,9 +64,9 @@ export function boxGeometry(w, h, d) {
 
 export function buildTown(data, scene) {
   mirrorPlat(data);
-  const mats = makeMaterials();
   // Round 4: the slider year, for things that change inside a stop (ground, cars, hitch rails).
   const eraYear = data.meta?.sliderYear || data.meta?.shownYear || 1880;
+  const mats = makeMaterials(eraYear);
   // Round 4: shop windows read dark in every street photograph, not as pale panels.
   const shopGlass = new THREE.MeshStandardMaterial({ color: "#2a333b", roughness: 0.16, metalness: 0.35, envMapIntensity: 0.85 });
   const buckets = new Map();
@@ -136,8 +139,24 @@ export function buildTown(data, scene) {
 
   const box = (mat, cx, cy, cz, w, h, d) => {
     const geo = boxGeometry(w, h, d);
-    if (mat === mats.glass || mat === mats.glassShop) gradeGlassUV(geo);
-    else scaleBoxUVs(geo, w, h, d, mat);
+    // Wide street-level panes show period displays, but transoms and upstairs windows remain glass.
+    if((mat===shopGlass || mat===mats.glassShop)&&cy<9&&h>3&&w>2.3){
+      const k=Math.floor(Math.abs(buildingMatrix.elements[12]*.71+buildingMatrix.elements[14]*.49+cx*.18+cz*.19));
+      mat=k%2===0?mats.glassShop:mats.glassShopAlt;
+    }else if(mat===mats.glassShop)mat=mats.glass;
+    if (mat === mats.glass || mat.userData?.isShopGlass) {
+      gradeGlassUV(geo);
+      if(mat.userData?.isShopGlass){
+        // Break the repeated inventory stamp across a long storefront.
+        const uv=geo.getAttribute("uv");
+        const seed=idHash(cx.toFixed(2)+":"+cz.toFixed(2)+":"+buildingMatrix.elements[12].toFixed(2));
+        const inset=.04+(seed%7)*.018, span=.73+((seed>>>6)%5)*.035;
+        for(let i=0;i<uv.count;i++){
+          let u=uv.getX(i);if(seed%2===0)u=1-u;
+          uv.setX(i,inset+u*span);
+        }
+      }
+    } else scaleBoxUVs(geo, w, h, d, mat);
     geo.applyMatrix4(new THREE.Matrix4().makeTranslation(cx, cy, cz));
     geo.applyMatrix4(buildingMatrix);
     put(mat, geo);
@@ -152,17 +171,37 @@ export function buildTown(data, scene) {
     put(mat, geo);
   };
 
-  // A shallow arch of short blocks. "z" bulges toward the street; "x" bulges off a side wall.
+  // Extrude a molded profile into an indexed, batch-compatible piece. UVs
+  // are in feet, so stone and paint retain their real scale on a shaped detail.
+  const profile = (mat, shape, depth, bevel, x, y, z, ry=0) => {
+    const g = new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:bevel>0,bevelSize:bevel,bevelThickness:bevel,bevelSegments:1,steps:1,curveSegments:8});
+    if(!g.index) g.setIndex(Array.from({length:g.getAttribute("position").count},(_,i)=>i));
+    const uv=g.getAttribute("uv"),feet=mat.userData?.uvFeet||{u:4,v:3.2};
+    for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)/feet.u,uv.getY(i)/feet.v);
+    g.translate(0,0,-depth/2);
+    if(ry)g.rotateY(ry);
+    g.translate(x,y,z);g.applyMatrix4(buildingMatrix);put(mat,g);
+  };
+  // Continuous curved head molding rather than a staircase of disconnected blocks.
   const archHood = (mat, x, yBase, z, span, rise, outward) => {
-    const steps = rise > span * 0.3 ? 7 : 5;
-    for (let i = 0; i < steps; i++) {
-      const t = (i + 0.5) / steps;
-      const u = (t - 0.5) * 2;
-      const yy = yBase + rise * (1 - u * u);
-      const seg = span / steps + 0.12;
-      if (outward === "z") box(mat, x + u * span * 0.46, yy, z, seg, 0.36, 0.42);
-      else box(mat, x, yy, z + u * span * 0.46, 0.42, 0.36, seg);
-    }
+    const h=span/2,t=Math.max(.16,Math.min(.32,span*.074));
+    const sh=new THREE.Shape();
+    sh.moveTo(-h,-t);
+    sh.quadraticCurveTo(0,rise*2-t,h,-t);
+    sh.lineTo(h,t);
+    sh.quadraticCurveTo(0,rise*2+t,-h,t);
+    sh.closePath();
+    profile(mat,sh,.32,.035,x,yBase,z,outward==="x"?Math.PI/2:0);
+  };
+  // Scroll-shaped cornice supports; actual curved underside casts a softer,
+  // more believable shadow than the previous group of square blocks.
+  const scrollBracket=(mat,x,y,z,reach,drop,width,angle=0)=>{
+    const sh=new THREE.Shape();
+    sh.moveTo(0,0);sh.lineTo(reach,0);sh.lineTo(reach,-drop*.15);
+    sh.bezierCurveTo(reach*.68,-drop*.20,reach*.72,-drop*.48,reach*.39,-drop*.6);
+    sh.bezierCurveTo(reach*.12,-drop*.73,reach*.26,-drop*.86,reach*.21,-drop);
+    sh.lineTo(0,-drop);sh.closePath();
+    profile(mat,sh,width,.045,x,y,z,angle-Math.PI/2);
   };
 
   // Semicircular brick arch. Each voussoir is a separate block so the joints read.
@@ -335,6 +374,10 @@ export function buildTown(data, scene) {
       box(frame, x, y - up, glassZ + 0.06, 0.065, paneH * 0.94, 0.06);
     }
     box(sillMat, x, y - h / 2 - 0.26, outerZ + 0.12, w + 1.15, 0.32, 0.95);
+    localBox(sillMat,x,y-h/2-.08,outerZ+.16,w+1.18,.115,.94,.085);
+    box(sillMat,x,y-h/2-.40,outerZ+.34,w+.94,.14,.56);
+    // Slim inner glazing bead adds a second, smaller highlight at eye level.
+    for(const side of [-1,1]) box(frame,x+side*(paneW/2+.045),y,glassZ+.05,.07,h-stile*.95,.085);
     box(mats.trimDark, x, y - h / 2 - 0.46, outerZ + 0.28, w + 0.7, 0.1, 0.34);
     if (arch === "segmental") archHood(archMat, x, y + h / 2 + 0.04, outerZ, w + 0.35, (w + 0.35) * 0.28, "z");
     else if (arch === "round") archHood(archMat, x, y + h / 2 - w * 0.1, outerZ, w + 0.25, (w + 0.25) * 0.5, "z");
@@ -372,14 +415,19 @@ export function buildTown(data, scene) {
     const paneW = Math.max(0.2, w - stile * 2.4);
     const paneH = Math.max(0.2, (h - meet - stile * 1.8) * 0.5);
     const up = meet * 0.5 + paneH * 0.5;
-    box(mats.glass, glassX, y + up, z, 0.04, paneH, paneW);
-    box(mats.glass, glassX, y - up, z, 0.04, paneH, paneW);
+    for (const [dy,v0] of [[up,.5],[-up,0]]) {
+      const g=boxGeometry(.04,paneH,paneW);gradeGlassUV(g);
+      const uv=g.getAttribute("uv");
+      for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i),v0+uv.getY(i)*.5);
+      g.translate(glassX,y+dy,z);g.applyMatrix4(buildingMatrix);put(mats.glass,g);
+    }
     box(frame, frameX, y, z - w / 2, frameD, h + stile, stile);
     box(frame, frameX, y, z + w / 2, frameD, h + stile, stile);
     box(frame, frameX, y + h / 2, z, frameD, stile, w + stile);
     box(frame, frameX, y - h / 2, z, frameD, stile * 0.85, w + stile);
     box(frame, glassX + side * 0.08, y, z, 0.1, meet, w - stile);
     box(sillMat, x + side * (outer + 0.06), y - h / 2 - 0.14, z, 0.55, 0.16, w + 0.8);
+    box(sillMat,x+side*(outer+.21),y-h/2-.25,z,.38,.12,w+.64);
     if (arch === "segmental") archHood(archMat, x + side * outer, y + h / 2, z, w + 0.24, (w + 0.24) * 0.26, "x");
     else if (arch === "round") archHood(archMat, x + side * outer, y + h / 2 - w * 0.12, z, w + 0.18, (w + 0.18) * 0.5, "x");
     else if (arch === "pointed") archHood(archMat, x + side * outer, y + h / 2, z, w + 0.2, (w + 0.2) * 0.72, "x");
@@ -398,6 +446,19 @@ export function buildTown(data, scene) {
     box(mats.trim, x, cy - h * 0.22, z + 0.12, w * 0.52, h * 0.28, 0.045);
     box(mats.trim, x, cy + h * 0.16, z + 0.12, w * 0.52, h * 0.22, 0.045);
     box(mats.trim, x, cy - h * 0.02, z + 0.12, w * 0.08, h * 0.7, 0.04);
+    // Raised panel perimeter, threshold and real-scale metal latch.
+    for (const [py,ph] of [[cy-h*.22,h*.28],[cy+h*.16,h*.22]]) {
+      for (const sd of [-1,1]) {
+        box(mats.trim,x+sd*w*.257,py,z+.15,.065,ph+.06,.06);
+        box(mats.trim,x,py+sd*ph*.50,z+.15,w*.55,.065,.06);
+      }
+    }
+    box(mats.stone,x,.29,z+.08,w+.42,.20,.52);
+    if(eraYear>=1860){
+      const knob=new THREE.SphereGeometry(.085,8,6);knob.translate(x+w*.31,Math.min(3.15,h*.54),z+.23);
+      knob.applyMatrix4(buildingMatrix);put(mats.doorBrass,knob);
+      box(mats.doorBrass,x+w*.31,Math.min(3.15,h*.54),z+.15,.135,.36,.05);
+    }
     if (transom) {
       box(mats.glass, x, 0.35 + h + 0.42, z + 0.06, w * 0.7, 0.62, 0.05);
       box(mats.trim, x, 0.35 + h + 0.42, z + 0.1, 0.07, 0.62, 0.04);
@@ -422,9 +483,7 @@ export function buildTown(data, scene) {
     const n = Math.max(4, Math.round(width / 3.4));
     for (let i = 0; i < n; i++) {
       const x = -width / 2 + 0.5 + ((width - 1) * i) / Math.max(1, n - 1);
-      box(mat, x, y - 0.15, z + 0.28, 0.36, 0.32, 0.78);
-      box(mat, x, y - 0.72, z + 0.08, 0.3, 0.9, 0.32);
-      box(mat, x, y - 0.45, z + 0.24, 0.28, 0.28, 0.36);
+      scrollBracket(mat,x,y+.01,z+.06,.7,1.16,.32);
     }
   };
 
@@ -618,14 +677,7 @@ export function buildTown(data, scene) {
     box(mat, slabX, wallH + 1.1, fz + proj / 2 + 0.2, slabW + 0.7, 0.26, proj + 0.95);
     dentilCourse(wallH - 0.18, fz + 0.5, b.width - 0.4, { w: 0.32, h: 0.34, d: 0.4, gap: 0.75, mat });
     const n = Math.max(3, Math.round(b.width / spacing));
-    const bracket = (x, z, alongX) => {
-      // Scroll bracket: a tall drop on the frieze, a knee, and an arm under the eave.
-      const w = alongX ? 0.5 : proj * 0.92;
-      const d = alongX ? proj * 0.92 : 0.5;
-      box(mat, x, wallH - fh * 0.5, alongX ? z + 0.32 : z, alongX ? 0.5 : 0.62, fh * 0.9, alongX ? 0.62 : 0.5);
-      box(mat, alongX ? x : x, wallH - fh * 0.92, alongX ? z + 0.55 : z, alongX ? 0.4 : 1.0, 0.4, alongX ? 1.0 : 0.4);
-      box(mat, x, wallH - 0.15, alongX ? z + proj * 0.46 : z, w, 0.42, d);
-    };
+    const bracket = (x,z) => scrollBracket(mat,x,wallH-.04,z+.12,proj*.87,fh*.96,.48);
     for (let i = 0; i < n; i++) {
       const x = -b.width / 2 + 0.55 + ((b.width - 1.1) * i) / (n - 1);
       bracket(x, fz, true);
@@ -652,8 +704,7 @@ export function buildTown(data, scene) {
       const m = Math.max(3, Math.round(b.depth / (spacing * 1.25)));
       for (let i = 0; i < m; i++) {
         const z = -b.depth / 2 + 0.8 + ((b.depth - 1.6) * i) / (m - 1);
-        box(mat, sx + sd * 0.32, wallH - fh * 0.5, z, 0.62, fh * 0.9, 0.5);
-        box(mat, sx + sd * (proj * 0.46), wallH - 0.15, z, proj * 0.92, 0.42, 0.5);
+        scrollBracket(mat,sx+sd*.12,wallH-.04,z,proj*.87,fh*.95,.48,sd*Math.PI/2);
       }
     }
     // Corner urn finials on the crown (City Hall, p.125).
@@ -771,7 +822,7 @@ export function buildTown(data, scene) {
   };
 
   // A front taken from a photograph: bay count, arch shape, cornice, storefront, porch.
-  const drawFacade = (b, wallH) => {
+  const drawFacade = (b, wallH, landmark = false) => {
     const f = b.facade;
     const fz = b.depth / 2 + 0.14;
     const bays = Math.max(1, f.bays || 3);
@@ -785,8 +836,8 @@ export function buildTown(data, scene) {
     const winW = f.winW ?? Math.min(6.2, Math.max(2.2, upperGap * 0.52));
     const winH = b.stories > 2 ? 6.1 : f.tall ? 8.6 : 7.3;
     const plate = f.storefront === "plate";
-    if (b.stories > 1 && f.ground !== "keep") box(mats.stone, 0, wallH * 0.5, fz + 0.01, b.width * 0.96, 0.26, 0.14);
-    if (f.ground !== "keep") {
+    if (!landmark && b.stories > 1 && f.ground !== "keep") box(mats.stone, 0, wallH * 0.5, fz + 0.01, b.width * 0.96, 0.26, 0.14);
+    if (!landmark && f.ground !== "keep") {
       for (let col = 0; col < bays; col++) {
         const x = -b.width / 2 + gap * (col + 0.5);
         const gw = Math.max(2.8, gap - (f.storefront === "iron" || plate ? 0.55 : 1.4));
@@ -850,7 +901,7 @@ export function buildTown(data, scene) {
         box(mats.trim, -b.width / 2 + (b.width * g) / groups, wallH * 0.74, fz + 0.18, 1.0, wallH * 0.46, 0.3);
       }
     }
-    if (b.stories > 1) {
+    if (!landmark && b.stories > 1) {
       const fill = f.upperFill === "russet" ? mats.siding.darkred : null;
       for (let col = 0; col < upperBays; col++) {
         const x = upperX(col);
@@ -1004,7 +1055,7 @@ export function buildTown(data, scene) {
       }
     }
     const party = b.party || [];
-    const sideCount = f.sideBays || 0;
+    const sideCount = landmark ? 0 : f.sideBays || 0;
     for (const side of [-1, 1]) {
       if (!sideCount) break;
       if (party.includes(side === -1 ? "left" : "right")) continue;
@@ -3032,9 +3083,16 @@ export function buildTown(data, scene) {
     const era1880 = storeEra === "v1880";
     const floorH = b.facade?.floorH ?? 12;
     const wallH = b.stories * floorH;
+    const cole = b.id === "cole-building-10" && eraYear>=1900 && eraYear<1920;
+    const blockLandmark = isEastMainLandmark(b,eraYear);
+    const landmark = cole || blockLandmark;
     const body = frame ? (era1880 ? paintOf1880(b, idHash(b.id)) : paintOf(b)) : brickOf(b);
-    box(body, 0, wallH / 2, 0, b.width, wallH, b.depth);
-    box(mats.stone, 0, 0.45, 0, b.width + 0.3, 0.9, b.depth + 0.3);
+    if(cole) addColeLandmark(b,wallH,{mats,buildingMatrix,put,box,scene,body});
+    else if(blockLandmark) addEastMainLandmark(b,wallH,{mats,buildingMatrix,put,box,scene,body,frame});
+    else {
+      box(body, 0, wallH / 2, 0, b.width, wallH, b.depth);
+      box(mats.stone, 0, 0.45, 0, b.width + 0.3, 0.9, b.depth + 0.3);
+    }
     if (frame) {
       gable(b.width, b.depth, 5, wallH - 1, mats.roofDark);
       if (b.facade?.peak) {
@@ -3050,7 +3108,7 @@ export function buildTown(data, scene) {
         drawFalseFront(b, wallH, body, era1880);
       }
       cornerBoards(b, wallH);
-      dressFront(b);
+      if(!landmark) dressFront(b);
       if (idHash(b.id) % 5 === 2) rearShed(b, body);
     } else if (b.facade?.cornice) {
       box(brickOf(b), 0, wallH + 0.7, 0, b.width + 0.35, 1.4, b.depth + 0.25);
@@ -3058,14 +3116,24 @@ export function buildTown(data, scene) {
       box(brickOf(b), 0, wallH + 1.4, 0, b.width + 0.6, 2.8, b.depth + 0.6);
       box(mats.trim, 0, wallH + 0.3, b.depth / 2 + 0.15, b.width + 1, 0.7, 0.8);
     }
-    if (!frame) {
+    if (!frame && !landmark) {
       dressFront(b);
       if (idHash(b.id) % 6 === 1) rearShed(b, body);
     }
     if (b.facade?.peak) drawPeakedStorefront(b, wallH);
-    else if (b.facade?.bays) drawFacade(b, wallH);
-    else drawStreetFront(b, wallH, frame);
-    if (b.facade?.bays && b.facade?.ground === "keep") drawStreetFront(b, wallH, frame, true);
+    else if (b.facade?.bays) drawFacade(b, wallH, landmark);
+    else if(!landmark) drawStreetFront(b, wallH, frame);
+    else if(!frame) streetCornice(b,wallH,b.depth/2+.14,era1880);
+    if (!landmark && b.facade?.bays && b.facade?.ground === "keep") drawStreetFront(b, wallH, frame, true);
+    if(blockLandmark && b.facade?.awning){
+      const fz=b.depth/2+.14,w=b.width*.90;
+      // Subtle canvas seam and visible supporting rods along the actual awning.
+      // Existing awning projects four feet; retain its source dimensions.
+      for(let i=0;i<Math.max(3,Math.round(w/3.1));i++){
+        const x=-w/2+w*(i+.5)/Math.max(3,Math.round(w/3.1));
+        localBox(mats.trimDark,x,10.10,fz+2.15,.065,.045,4.17,-.42);
+      }
+    }
     if (b.facade?.cornerBay) {
       const bx = b.width / 2 - 4.5;
       const fz = b.depth / 2;
@@ -3140,6 +3208,12 @@ export function buildTown(data, scene) {
         r.translate(sx + rail, rise / 2 + 3.0, (z0 + z1) / 2);
         r.applyMatrix4(buildingMatrix);
         put(mats.trimDark, r);
+      }
+      if(landmark){
+        for(let i=0;i<=steps;i+=2){
+          const t=i/steps;
+          for(const off of [-1.4,1.4])box(mats.trimDark,sx+off,rise*t+1.5,z0+(z1-z0)*t,.075,2.9,.075);
+        }
       }
       box(mats.trimDark, sx, rise - 0.1, z1 - 2.2, 3.2, 0.32, 4.6);
       box(mats.trimDark, sx + 1.4, rise + 1.5, z1 - 2.2, 0.14, 3.0, 4.6);
@@ -7613,27 +7687,31 @@ export function buildTown(data, scene) {
   const pavedSpans = (name) => PAVING.filter((span) => span.name === name && span.year <= groundYear);
   const flatMat = (color, rough = 0.95, key = color, joints = 0) => {
     const mat = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0 });
+    const surfacePhoto=photoSurface(key==="blacktop"?"asphalt":"concrete");
     mat.polygonOffset = true;
     mat.polygonOffsetFactor = -1;
     mat.polygonOffsetUnits = -1;
     mat.onBeforeCompile = (shader) => {
+      if(surfacePhoto)shader.uniforms.sDetail={value:surfacePhoto.map};
       shader.vertexShader = shader.vertexShader
         .replace("#include <common>", "#include <common>\nvarying vec3 vSurfW;")
         .replace("#include <begin_vertex>", "#include <begin_vertex>\nvSurfW = transformed;");
       shader.fragmentShader = shader.fragmentShader
         .replace("#include <common>", `#include <common>
 varying vec3 vSurfW;
+${surfacePhoto?"uniform sampler2D sDetail;":""}
 float sHash(vec2 p){ p=fract(p*vec2(123.34,345.45)); p+=dot(p,p+34.345); return fract(p.x*p.y); }
 float sNoise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); f=f*f*(3.0-2.0*f);
   return mix(mix(sHash(i),sHash(i+vec2(1.0,0.0)),f.x), mix(sHash(i+vec2(0.0,1.0)),sHash(i+vec2(1.0,1.0)),f.x), f.y); }`)
         .replace("#include <color_fragment>", `#include <color_fragment>
           float sn = sNoise(vSurfW.xz * 0.06) * 0.6 + sNoise(vSurfW.xz * 0.45) * 0.4;
           diffuseColor.rgb *= mix(vec3(0.9), vec3(1.06), sn);
+          ${surfacePhoto? `float d = dot(texture2D(sDetail,vSurfW.xz/4.0).rgb,vec3(.2126,.7152,.0722)); diffuseColor.rgb *= clamp(.63+d*${key==="blacktop"?"4.0":"1.5"},.65,1.45);`:""}
           ${joints ? `vec2 jc = abs(fract(vSurfW.xz / ${joints.toFixed(1)}) - 0.5) * ${joints.toFixed(1)};
           float joint = 1.0 - smoothstep(0.08, 0.22, min(jc.x, jc.y));
           diffuseColor.rgb *= 1.0 - joint * 0.14;` : ""}`);
     };
-    mat.customProgramCacheKey = () => `surface-r4b-${key}`;
+    mat.customProgramCacheKey = () => `surface-r5-${key}-${Boolean(surfacePhoto)}`;
     return mat;
   };
   // Pale, worn concrete, as in the 1954 Main Street photographs (p.113-p.116).
@@ -8126,7 +8204,8 @@ float sNoise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); f=f*f*(3.0-2.0*f);
       const along = road.from + ((i + 0.35) * span) / count;
       if (spans.some((sp) => along > sp.from - 8 && along < sp.to + 8)) continue;
       const side = (i % 2 === 0 ? 1 : -1) * road.width * 0.16;
-      const geo = new THREE.PlaneGeometry(9, 4.2);
+      const geo = new THREE.CircleGeometry(1,24);
+      const p=geo.getAttribute("position");for(let j=1;j<p.count;j++){const a=(j-1)*2*Math.PI/24,variation=.83+.12*Math.sin(a*3+i)+.08*Math.cos(a*5);p.setXYZ(j,p.getX(j)*4.5*variation,p.getY(j)*2.1*variation,0);}
       const uv = geo.getAttribute("uv");
       for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * 0.8, uv.getY(k) * 0.4);
       geo.rotateX(-Math.PI / 2);
@@ -8368,24 +8447,28 @@ float sNoise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); f=f*f*(3.0-2.0*f);
   if (craffordNorth && walkEra === "concrete") dressStreet({ ...craffordNorth, from: 980, to: 1280 }, { curb: true, walk: true, inset: 6, sides: [-1] });
   if ((data.meta?.shownYear || 0) >= 1970) {
     const asphalt = new THREE.MeshStandardMaterial({ color: "#6a6d70", roughness: 0.96, metalness: 0 });
+    const asphaltPhoto=photoSurface("asphalt");
     asphalt.polygonOffset = true;
     asphalt.polygonOffsetFactor = -1;
     asphalt.polygonOffsetUnits = -1;
     asphalt.onBeforeCompile = (shader) => {
+      if(asphaltPhoto)shader.uniforms.pDetail={value:asphaltPhoto.map};
       shader.vertexShader = shader.vertexShader
         .replace("#include <common>", "#include <common>\nvarying vec3 vPaveWorld;")
         .replace("#include <begin_vertex>", "#include <begin_vertex>\nvPaveWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;");
       shader.fragmentShader = shader.fragmentShader
         .replace("#include <common>", `#include <common>
 varying vec3 vPaveWorld;
+${asphaltPhoto?"uniform sampler2D pDetail;":""}
 float pHash(vec2 p){ p=fract(p*vec2(123.34,345.45)); p+=dot(p,p+34.345); return fract(p.x*p.y); }
 float pNoise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); f=f*f*(3.0-2.0*f);
   return mix(mix(pHash(i),pHash(i+vec2(1.0,0.0)),f.x), mix(pHash(i+vec2(0.0,1.0)),pHash(i+vec2(1.0,1.0)),f.x), f.y); }`)
         .replace("#include <color_fragment>", `#include <color_fragment>
           float n = pNoise(vPaveWorld.xz * 0.35);
-          diffuseColor.rgb *= mix(vec3(0.92), vec3(1.05), n);`);
+          diffuseColor.rgb *= mix(vec3(0.92), vec3(1.05), n);
+          ${asphaltPhoto? "diffuseColor.rgb *= clamp(.58+dot(texture2D(pDetail,vPaveWorld.xz/4.2).rgb,vec3(.2126,.7152,.0722))*4.1,.65,1.45);":""}`);
     };
-    asphalt.customProgramCacheKey = () => "asphalt-plain";
+    asphalt.customProgramCacheKey = () => "asphalt-photo-"+Boolean(asphaltPhoto);
     const concrete = mats.stone.clone();
     concrete.color.set("#d7d3cb");
     concrete.vertexColors = false;
@@ -8600,62 +8683,10 @@ float pNoise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); f=f*f*(3.0-2.0*f);
     }
     allTrees = data.trees.concat(extraTrees);
   }
-  const foliage = (color, key) => {
-    const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.84, metalness: 0, side: THREE.DoubleSide });
-    mat.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", "#include <common>\nvarying vec3 vLeafW;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvLeafW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
-      shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", `#include <common>
-varying vec3 vLeafW;
-float lHash(vec3 p){ p=fract(p*0.1031); p+=dot(p,p.yzx+33.33); return fract((p.x+p.y)*p.z); }`)
-        .replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
-          if (lHash(floor(vLeafW * 1.35)) < 0.28) discard;`);
-    };
-    mat.customProgramCacheKey = () => key;
-    return mat;
-  };
-  const leafMat = foliage(pioneerPrairie ? "#568040" : "#3e6b34", pioneerPrairie ? "leaf-sapling-a" : "leaf-gaps-a");
-  const leafDarkMat = foliage(pioneerPrairie ? "#436830" : "#2c5228", pioneerPrairie ? "leaf-sapling-b" : "leaf-gaps-b");
-  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.38, 0.62, 1, 8), mats.trunk, allTrees.length);
-  const lobes = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 9), leafMat, allTrees.length * lobeCount);
-  const lobesDark = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), leafDarkMat, allTrees.length * lobeCount);
-  const dummy = new THREE.Object3D();
-  const lobePattern = [];
-  for (let k = 0; k < lobeCount; k++) {
-    const ang = k * 2.399963;
-    const ring = 1.15 + (k % 5) * 0.62;
-    const y = 0.15 + (k % 6) * 0.72;
-    lobePattern.push([Math.cos(ang) * ring, y, Math.sin(ang) * ring * 0.82, 0.95 + (k % 4) * 0.22, 0.72 + (k % 3) * 0.16]);
-  }
-  allTrees.forEach((t, i) => {
-    const s = t.scale || 1;
-    const trunkH = (8 + (i % 3) * 0.6) * s;
-    dummy.position.set(t.x, trunkH / 2, t.z);
-    const ts = pioneerPrairie ? s * 0.55 : s * 0.85;
-    dummy.scale.set(ts, trunkH, ts);
-    dummy.rotation.set(0, i * 0.7, 0);
-    dummy.updateMatrix();
-    trunks.setMatrixAt(i, dummy.matrix);
-    lobePattern.forEach((lobe, k) => {
-      const spin = i * 1.7 + k * 0.4;
-      const ox = Math.cos(spin) * lobe[0] * s;
-      const oz = Math.sin(spin) * lobe[2] * s;
-      dummy.position.set(t.x + ox, trunkH + lobe[1] * s * 0.85, t.z + oz);
-      dummy.scale.set(lobe[3] * s, lobe[4] * s, lobe[3] * s * 0.86);
-      dummy.rotation.set(0, spin, 0);
-      dummy.updateMatrix();
-      (k % 2 ? lobesDark : lobes).setMatrixAt(i * lobeCount + k, dummy.matrix);
-    });
-  });
-  for (const mesh of [trunks, lobes, lobesDark]) {
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    scene.add(mesh);
-  }
+  addNaturalTrees(allTrees,scene,mats.trunk,pioneerPrairie,colliders);
+  addFoundationShadows(colliders,scene);
 
-  addStreetNames(data, mats, scene);
+  // Keep the street free of map-style painted labels in the immersive walk.
 
   const mergeBucket = (map, parent) => {
     for (const [mat, geos] of map) {
@@ -8927,6 +8958,7 @@ function addVehicles(data, mats, scene, year, modernPaved, lamps = [], rigs = []
   const kit = new Kit();
   clear.slice(0, n).forEach((spot, i) => {
     const style = styleForSlot(year, i);
+    if(!style)return;
     const m = new THREE.Matrix4().makeRotationY(spot.heading);
     m.setPosition(spot.x, 0.1, spot.z);
     kit.base = m;

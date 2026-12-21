@@ -262,6 +262,24 @@ export function ensureColor(root) {
 }
 
 const HORSE_COATS = ["#5b3a24", "#3b2a1f", "#7a4f2e", "#6b5a4a", "#2a221d"];
+// Smooth lofted organic anatomy instead of a stack of primitive cylinders.
+function horseLoft(k,mat,rings,segments=18){
+ const vertices=[],inds=[];
+ for(let i=0;i<rings.length;i++){
+  const [x,y,z,rx,ry]=rings[i],prev=rings[Math.max(0,i-1)],next=rings[Math.min(rings.length-1,i+1)];
+  const dy=next[1]-prev[1],dz=next[2]-prev[2],len=Math.hypot(dy,dz)||1;
+  for(let j=0;j<segments;j++){
+   const a=j*Math.PI*2/segments;
+   vertices.push(x+Math.cos(a)*rx,y+Math.sin(a)*ry*dz/len,z-Math.sin(a)*ry*dy/len);
+  }
+ }
+ for(let i=0;i<rings.length-1;i++)for(let j=0;j<segments;j++){
+  const a=i*segments+j,b=i*segments+(j+1)%segments,c=a+segments,d=b+segments;
+  inds.push(a,b,c,b,d,c);
+ }
+ const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(vertices,3));g.setIndex(inds);g.computeVertexNormals();k.put(mat,g);
+}
+
 // Horse facing +z built into a Kit: a driving horse of about 15 hands (withers ~5 ft),
 // or with `heavy` a farm draft horse of about 16 hands with feathered fetlocks.
 function horseInto(k, x, z, coat, heavy = false) {
@@ -271,20 +289,26 @@ function horseInto(k, x, z, coat, heavy = false) {
   const s = heavy ? 1.08 : 1;
   const bx = heavy ? 1.12 : 1;
   const cyB = 3.75 * s;
-  // Barrel, chest, and quarters.
-  k.cyl(hide, 0.86 * bx, 0.92 * bx, 3.4 * s, x, cyB, z, "z", 12);
-  k.sphere(hide, 0.86, x, cyB - 0.05, z + 1.55 * s, bx * 0.95, 1.06, 1.05, 12);
-  k.sphere(hide, 0.95, x, cyB + 0.12, z - 1.5 * s, bx * 0.98, 1.05, 1.02, 12);
-  // Neck rising to the poll; head angled down to the muzzle.
+  // Barrel follows the backline, belly, shoulder, and rounded hindquarters.
+  horseLoft(k,hide,[
+   [x,cyB+.16,z-2.40*s,.04,.06],[x,cyB+.13,z-2.15*s,.55*bx,.70*s],
+   [x,cyB+.09,z-1.70*s,.85*bx,1.0*s],[x,cyB-.04,z-.95*s,.94*bx,1.03*s],
+   [x,cyB-.09,z,.90*bx,1.01*s],[x,cyB+.01,z+.86*s,.82*bx,.96*s],
+   [x,cyB+.12,z+1.56*s,.72*bx,.96*s],[x,cyB+.15,z+2.16*s,.50*bx,.70*s],
+   [x,cyB+.20,z+2.44*s,.045,.07]],24);
   const poll = [x, cyB + 2.2 * s, z + 2.8 * s];
   const muzzle = [x, cyB + 0.95 * s, z + 3.75 * s];
-  k.rod(hide, [x, cyB + 0.45, z + 1.65 * s], poll, 0.45 * bx, 9);
-  k.rod(hide, [x, cyB + 0.05, z + 1.95 * s], [x, cyB + 1.85 * s, z + 2.95 * s], 0.38 * bx, 8);
-  k.rod(hide, poll, muzzle, 0.3 * bx, 8);
-  k.sphere(hide, 0.34, poll[0], poll[1] - 0.15, poll[2] + 0.1, bx, 1, 1.15, 8);
-  k.sphere(dark, 0.24, muzzle[0], muzzle[1] - 0.05, muzzle[2] + 0.05, bx, 0.9, 1.2, 8);
+  horseLoft(k,hide,[
+   [x,cyB-.20,z+1.15*s,.45*bx,.42*s],[x,cyB+.47*s,z+1.74*s,.54*bx,.72*s],
+   [x,cyB+1.03*s,z+2.05*s,.43*bx,.63*s],[x,cyB+1.62*s,z+2.44*s,.34*bx,.43*s],
+   [x,poll[1]-.12,poll[2],.25*bx,.29*s],[x,poll[1]+.09,poll[2]+.10,.04,.04]],20);
+  horseLoft(k,hide,[
+   [x,poll[1]+.13,poll[2]-.13,.03,.04],[x,poll[1]-.09,poll[2]+.12,.30*bx,.39*s],
+   [x,poll[1]-.42*s,poll[2]+.39*s,.30*bx,.30*s],[x,muzzle[1]+.25*s,muzzle[2]-.22*s,.22*bx,.22*s],
+   [x,muzzle[1]+.02,muzzle[2],.21*bx,.18*s],[x,muzzle[1]-.06,muzzle[2]+.14*s,.04,.07]],18);
+  k.sphere(dark,.245,muzzle[0],muzzle[1]-.04,muzzle[2]+.055,bx,.76,1.02,14);
   for (const sd of [-1, 1]) {
-    k.place(dark, new THREE.ConeGeometry(0.09, 0.4, 5), x + sd * 0.16, poll[1] + 0.28, poll[2] - 0.08, -0.25, 0, sd * 0.2);
+    k.place(hide, new THREE.ConeGeometry(0.09, 0.4, 10), x + sd * 0.16, poll[1] + 0.28, poll[2] - 0.08, -0.25, 0, sd * 0.2);
     k.sphere(dark, 0.06, x + sd * 0.27, poll[1] - 0.45, poll[2] + 0.45, 1, 1, 1, 6);
     // Bridle cheek piece and blinker.
     k.rod(strap, [x + sd * 0.3, poll[1] - 0.05, poll[2] + 0.05], [x + sd * 0.27, muzzle[1] + 0.05, muzzle[2] - 0.1], 0.035, 4);
@@ -292,20 +316,21 @@ function horseInto(k, x, z, coat, heavy = false) {
   }
   // Mane along the crest.
   k.rod(dark, [x, cyB + 0.95, z + 1.6 * s], [x, poll[1] + 0.1, poll[2] - 0.15], 0.13, 5);
-  // Legs: forearm/gaskin, cannon, fetlock and hoof.
-  const leg = (lx, lz, front) => {
-    const top = cyB - 0.55;
-    const knee = 1.55;
-    k.place(hide, new THREE.CylinderGeometry(front ? 0.24 : 0.3, 0.15, top - knee, 7), x + lx, (top + knee) / 2, lz);
-    k.place(dark, new THREE.CylinderGeometry(0.12, heavy ? 0.18 : 0.12, knee - 0.3, 6), x + lx, knee / 2 + 0.15, lz + (front ? 0.02 : -0.05));
-    k.place(dark, new THREE.CylinderGeometry(heavy ? 0.2 : 0.15, heavy ? 0.23 : 0.17, 0.3, 7), x + lx, 0.15, lz + 0.05);
+  // Articulated silhouette: upper muscle, tapered forearm, hock, cannon and angled hoof.
+  const leg=(lx,lz,front)=>{
+    const X=x+lx, top=cyB-.22, upperZ=lz+(front?-.12:.20);
+    const jointZ=lz+(front?.05:-.24),knee=front?1.73:1.63;
+    const fetlockZ=lz+(front?.04:.06),R=heavy?.20:.16;
+    k.sphere(hide,.48,X,top-.22,upperZ,front?.57:.70,1.45,front?.57:1.05,16);
+    horseLoft(k,hide,[[X,top,upperZ,.24*bx,.27],[X,top-.65,upperZ+(front?.1:.12),.25*bx,.27],[X,knee+.40,jointZ,.15,.19],[X,knee,jointZ,.15,.17]],14);
+    k.sphere(hide,.16,X,knee,jointZ,.95,1.05,1.1,12);
+    horseLoft(k,dark,[[X,knee+.05,jointZ,.13,.15],[X,1.05,jointZ+.03,.115,.11],[X,.42,fetlockZ,.12,.13]],12);
+    k.sphere(dark,.14,X,.39,fetlockZ,1,.9,1.18,12);
+    k.place(dark,new THREE.CylinderGeometry(R*.93,R*1.11,.28,12),X,.14,fetlockZ+.075,-.10,0,0);
   };
-  leg(-0.42 * bx, z + 1.35 * s, true);
-  leg(0.42 * bx, z + 1.2 * s, true);
-  leg(-0.46 * bx, z - 1.45 * s, false);
-  leg(0.46 * bx, z - 1.3 * s, false);
-  // Tail.
-  k.rod(dark, [x, cyB + 0.6, z - 2.3 * s], [x, cyB - 1.3, z - 2.65 * s], 0.16, 6);
+  leg(-.42*bx,z+1.35*s,true);leg(.42*bx,z+1.20*s,true);
+  leg(-.46*bx,z-1.45*s,false);leg(.46*bx,z-1.30*s,false);
+  horseLoft(k,dark,[[x,cyB+.63,z-2.19*s,.06,.06],[x,cyB+.25,z-2.50*s,.18,.20],[x,cyB-.44,z-2.60*s,.18,.18],[x+.07,cyB-1.27,z-2.72*s,.13,.12],[x+.12,cyB-1.65,z-2.69*s,.025,.025]],16);
   // Harness: collar and brass hames, back pad and bellyband, breeching, traces.
   k.ring(strap, 0.55 * bx, 0.14, x, cyB + 0.85, z + 1.95 * s, "z", 14);
   k.ring(F.brass(), 0.64 * bx, 0.04, x, cyB + 0.92, z + 2.02 * s, "z", 12, Math.PI * 1.1, -0.05);
@@ -686,6 +711,64 @@ function sedan20s(k, pal) {
   return 13.1;
 }
 
+// 1930–31 Tudor-inspired sedan. Upright roof and radiator, relatively narrow body,
+// distinct external fenders and wire wheels; no integrated postwar body or bright side trim.
+// Reference: The Henry Ford, Ford Model A Tudor Sedan, March 1930 (artifact 177168),
+// and 1931 Ford Model A Deluxe Tudor Sedan (artifact 285165). Approximate geometry.
+function sedan31(k, pal) {
+  const body=paintMat(pal.body,.41,.18);
+  const black=paintMat("#171716",.43,.16);
+  const rubber=paintMat("#242323",.85,0);
+  const rim=paintMat(pal.wheel||"#222321",.48,.2);
+  const nickel=F.nickel(), r=1.22, track=2.34, zf=4.25, zr=-4.35;
+  const wire={pneumatic:true,tread:.37,spokes:28,spoke:rim,rim,hub:rim,cap:nickel,hubR:.24,hubLen:.36,spokeW:.035,spokeD:.045};
+  fourWheels(k,track,zf,zr,(x,z)=>spokedWheel(k,x,r,z,r,wire));
+  for(const sd of [-1,1]) {
+    k.box(black,sd*1.14,1.55,0,.14,.32,11.2);
+    k.cyl(F.iron(),.07,.07,track*2,0,r,sd===1?zf:zr,"x",8);
+  }
+  // Tall upright grille with the 1930's deeper shell, narrow hood and ventilation louvers.
+  k.rbox(nickel,0,3.14,5.77,2.25,2.52,.29,.13);
+  k.rbox(black,0,3.13,5.94,1.93,2.14,.045,.016);
+  for(let j=-8;j<=8;j++)k.box(paintMat("#3b3b36",.65,.2),j*.1,3.14,5.97,.026,1.94,.035);
+  k.rbox(body,0,3.14,3.76,2.34,1.84,3.82,.16);
+  k.box(black,0,4.07,3.78,.04,.025,3.45);
+  for(let i=0;i<12;i++)for(const sd of [-1,1])k.box(black,sd*1.18,3.09,4.83-i*.15,.034,.75,.055);
+  k.cyl(nickel,.11,.12,.16,0,4.47,5.75,"y",12);
+  k.rod(black,[-1.57,3.67,5.72],[1.57,3.67,5.72],.062);
+  for(const sd of [-1,1]){
+    headlamp(k,sd*1.51,3.7,5.72,.37,nickel,.55);
+    k.profile(black,fenderShape(zf,r,r+.1,r+.32,.25,Math.PI+.2),1.05,sd*2.4,.045);
+    k.profile(black,fenderShape(zr,r,r+.11,r+.30,-.04,Math.PI-.18),1.0,sd*2.4,.045);
+    k.box(rubber,sd*2.42,1.27,-.04,1.02,.11,5.25);
+  }
+  // Squared passenger compartment. Curved roof edges and a canvas roof insert.
+  k.profile(body,shp([["M",-5.48,1.75],["L",2.0,1.75],["L",2.0,3.65],["L",1.7,4.13],["L",1.46,5.87],["Q",1.38,6.13,.99,6.16],["L",-3.52,6.16],["Q",-4.55,6.12,-4.67,5.32],["L",-4.94,3.72],["Q",-5.5,3.55,-5.48,1.75]]),4.35,0,.13);
+  const glass=F.glass(), trim=paintMat("#292823",.5,.1);
+  k.profile(glass,shp([["M",1.41,4.22],["L",1.19,5.82],["L",-1.03,5.82],["L",-1.03,4.22],["L",1.41,4.22]]),4.42,0,0);
+  k.profile(glass,shp([["M",-1.30,4.22],["L",-1.30,5.82],["L",-3.38,5.82],["Q",-4.0,5.78,-4.13,5.27],["L",-4.33,4.22],["L",-1.30,4.22]]),4.42,0,0);
+  k.box(glass,0,5.02,1.55,3.75,1.53,.045,-.12);
+  k.box(trim,0,5.02,1.59,.065,1.52,.07,-.12);
+  k.rbox(glass,0,5.02,-4.73,2.7,.83,.085,.13,.16);
+  k.rbox(black,0,6.18,-1.12,3.93,.09,4.35,.04);
+  k.rbox(body,0,5.99,1.61,4.36,.23,.58,.08);
+  for(const sd of [-1,1]){
+    const x=sd*2.20;
+    k.box(trim,x,3.91,-1.38,.045,.065,6.40);
+    k.box(trim,x,2.80,-1.15,.035,1.90,.035);
+    k.box(trim,x,2.81,1.55,.035,1.88,.035);
+    k.rbox(nickel,x+sd*.065,3.98,-.92,.12,.12,.36,.045);
+    k.rbox(nickel,x+sd*.04,4.53,1.52,.1,.21,.08,.025);
+    k.rbox(nickel,x+sd*.04,2.23,1.52,.1,.21,.08,.025);
+  }
+  // Plain twin-bar bumpers and rear spare tyre, no broad chrome or tail fins.
+  for(const zz of [6.36,-6.10])for(const dy of [0,.27])k.rbox(nickel,0,1.43+dy,zz,4.75,.11,.085,.035);
+  k.within(new THREE.Matrix4().makeRotationY(Math.PI/2).setPosition(0,3.15,-5.65),()=>spokedWheel(k,-.015,0,0,r,{...wire,hubLen:.27}));
+  k.cyl(F.tail(),.14,.14,.10,-2.1,2.65,-5.34,"z",12);
+  plate(k,-5.60,2.30,-1);
+  return 13.1;
+}
+
 // Two-door sedan of about 1933-1936 (Ford V8 / Chevrolet Master type): raked V-front grille,
 // louvred hood, sloped windshield, deep valanced fenders with running boards, bullet
 // headlamps on the grille bar, wire wheels with big hubcaps, and the spare on the back.
@@ -1014,7 +1097,8 @@ const FLEETS = [
   [1925, [["sedan20s", 3], ["tee", 2]]],
   // Model A on sale from December 1927; Model T production ended in May 1927.
   [1928, [["sedan20s", 4], ["tee", 3], ["pickupA", 2]]],
-  [1933, [["sedan34", 4], ["sedan20s", 3], ["pickupA", 2], ["tee", 1]]],
+  [1930, [["sedan31", 5], ["sedan20s", 2], ["tee", 1], ["pickupA", 2]]],
+  [1933, [["sedan34", 4], ["sedan31", 3], ["pickupA", 2], ["tee", 1]]],
   [1937, [["rounded", 4], ["sedan34", 4], ["sedan20s", 2], ["pickup40s", 2], ["pickupA", 1]]],
   // No new civilian cars were built from February 1942 to 1945; older cars stayed in use.
   [1942, [["rounded", 6], ["sedan34", 2], ["pickup40s", 2], ["sedan20s", 1]]],
@@ -1066,11 +1150,20 @@ export function horseMixFor(year) {
   return { wagons: [], horses: [] };
 }
 
+const STYLE_INTRODUCED = Object.freeze({
+  runabout:1905,touring:1905,teeBrass:1909,tee:1917,sedan20s:1925,
+  pickupA:1928,sedan31:1930,sedan34:1933,rounded:1937,pickup40s:1937,
+  fifties:1949,finned:1957,pickup60s:1957,sixties:1963,modern:1980
+});
+export function isStyleAvailable(style,year) {
+  return Object.hasOwn(STYLE_INTRODUCED,style)&& Number.isFinite(year)&&year>=STYLE_INTRODUCED[style];
+}
 export function styleForSlot(year, slot) {
   const f = fleetFor(year);
   if (!f) return null;
   const list = [];
-  for (const [name, w] of f[1]) for (let i = 0; i < w; i++) list.push(name);
+  for (const [name, w] of f[1]) if(isStyleAvailable(name,year)) for (let i = 0; i < w; i++) list.push(name);
+  if(!list.length)return null;
   // A golden-ratio walk spreads each model along the street instead of bunching them.
   const t = (slot * 0.6180339887 + 0.13) % 1;
   return list[Math.floor(t * list.length)];
@@ -1089,6 +1182,7 @@ const PALETTES = {
     { body: "#5d6166", fender: "#1b1b1b", wheel: "#1b1b1b" },
   ],
   pickupA: [{ body: "#1a1a1a" }, { body: "#2d3a2c" }, { body: "#3a3f47" }],
+  sedan31: [{body:"#252923",wheel:"#222321"},{body:"#353b49",wheel:"#292b29"},{body:"#47332c",wheel:"#302726"},{body:"#242424"}],
   sedan20s: [
     { body: "#2d3a4a", wheel: "#1b1b1b" },
     { body: "#5b5446", wheel: "#1b1b1b" },
@@ -1155,6 +1249,8 @@ export function buildCarInto(k, style, pal) {
       return pickupA(k, pal);
     case "sedan20s":
       return sedan20s(k, pal);
+    case "sedan31":
+      return sedan31(k,pal);
     case "rounded":
       return rounded40s(k, pal);
     case "fifties":
@@ -1167,8 +1263,10 @@ export function buildCarInto(k, style, pal) {
       return pickup(k, pal, false);
     case "pickup60s":
       return pickup(k, pal, true);
-    default:
+    case "modern":
       return modernCar(k, pal);
+    default:
+      throw new Error("Unknown car style: "+style);
   }
 }
 
@@ -1180,6 +1278,7 @@ export const CAR_LENGTH = {
   sedan34: 14.6,
   pickupA: 12.9,
   sedan20s: 13.1,
+  sedan31: 13.1,
   rounded: 16.2,
   fifties: 17.2,
   finned: 18.3,

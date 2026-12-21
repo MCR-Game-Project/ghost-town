@@ -1152,6 +1152,19 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
     metalness: 0.05,
   });
 
+  // Fine textile grain and broad folds replace the perfectly flat colored fabric.
+  matCloth.onBeforeCompile=shader=>{
+    const head="#include <common>";
+    shader.vertexShader=shader.vertexShader.replace(head,head+"\nvarying vec3 vFabric;").replace("#include <begin_vertex>","#include <begin_vertex>\nvFabric=position;");
+    shader.fragmentShader=shader.fragmentShader.replace(head,head+"\nvarying vec3 vFabric;")
+      .replace("#include <color_fragment>",`#include <color_fragment>
+        float weave=sin(vFabric.x*280.)*sin(vFabric.y*280.+vFabric.z*130.);
+        float fold=sin(vFabric.x*19.+vFabric.y*2.8+sin(vFabric.z*7.))*sin(vFabric.y*9.);
+        float fade=1.-smoothstep(.015,.06,length(fwidth(vFabric)));
+        diffuseColor.rgb*=1.+.075*fold+.055*weave*fade;`);
+  };
+  matCloth.customProgramCacheKey=()=> "fabric-grain-v1";
+
   const parts = [];
   // farOk: part is drawn at the far LOD (beyond ~60 ft). Facial/trim details stay close-only.
   const makePart = (geoHi, geoLo = null, mat = matCloth, shadow = true, farOk = true) => {
