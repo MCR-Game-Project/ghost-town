@@ -1,3 +1,4 @@
+import { architecturalProfile } from "./architecture-profile.js";
 import { commercialProfile } from "./commercial-profile.js";
 import { correctLandmarks } from "./historic-landmarks.js";
 import * as THREE from "three";
@@ -1572,6 +1573,34 @@ function mountTown(builtYear, sliderYear = builtYear, source = "user") {
   for (const building of data.buildings) {
     if (commercialProfile(building, sliderYear) || (building.id === "cole-building-10" && sliderYear >= 1900 && sliderYear < 1920)) {
       building.notes = (building.notes || "") + " Detailed storefront rendering uses available dimensions and façade records; undocumented finishes, windows, joinery and interior displays are interpretive, not historical evidence.";
+    }
+  }
+  const architecturalDestinations = [["residential","Residential architecture"],["worship","Church architecture"],["institution","School / civic architecture"],["industrial","Industrial architecture"],["utility","Utility architecture"]];
+  const angles = {"+z":0,"-z":Math.PI,"+x":Math.PI/2,"-x":-Math.PI/2};
+  for (const [family,label] of architecturalDestinations) {
+    const matches = data.buildings.filter(b => {
+      const p = architecturalProfile(b, sliderYear);
+      return p?.renderer === "envelope" && p.family === family && b.id !== "high-school" && b.id !== "reformed-church";
+    }).sort((a,b) => Math.hypot(a.x,a.z) - Math.hypot(b.x,b.z));
+    for (const b of matches) {
+      const angle = (angles[b.facing] ?? 0) + (b.rotation || 0) * Math.PI / 180;
+      const x = b.x + Math.sin(angle) * (b.depth / 2 + 24), z = b.z + Math.cos(angle) * (b.depth / 2 + 24);
+      if (data.buildings.some(o => o !== b && Math.abs(x-o.x) < Math.max(o.width,o.depth)/2+3 && Math.abs(z-o.z) < Math.max(o.width,o.depth)/2+3)) continue;
+      const id = "architecture-" + family;
+      if (!data.places.some(p => p.id === id)) data.places.push({id,name:label,x,z,look:[b.x,b.z],blurb:"Illustrative architectural details from the building record."});
+      break;
+    }
+    if (family === "institution" && !data.places.some(p => p.id === "architecture-institution" || p.id === "architecture-school-site")) {
+      const b = data.buildings.find(b => b.kind === "school");
+      if (b) {
+        const angle = (angles[b.facing] ?? 0) + (b.rotation || 0) * Math.PI / 180;
+        data.places.push({id:"architecture-school-site",name:"School architecture · historic site",x:b.x+Math.sin(angle)*(b.depth/2+26),z:b.z+Math.cos(angle)*(b.depth/2+26),look:[b.x,b.z]});
+      }
+    }
+  }
+  for (const b of data.buildings) {
+    if (architecturalProfile(b,sliderYear)?.renderer === "envelope" && b.id !== "high-school" && b.id !== "reformed-church") {
+      b.notes = (b.notes || "") + " Architectural reconstruction: the recorded footprint, material and known features are retained; unrecorded roof, windows, trim and finishes use illustrative period defaults.";
     }
   }
   town = data;

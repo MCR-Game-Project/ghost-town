@@ -1,3 +1,4 @@
+import {architecturalProfile} from "../src/architecture-profile.js";
 import {commercialProfile} from "../src/commercial-profile.js";
 import { correctLandmarks } from "../src/historic-landmarks.js";
 import fs from 'node:fs';
@@ -22,7 +23,7 @@ const townSource=read(1880),years=[1854,1860,1870,1890,1900,1905,1910,1920,1940,
 const townPatches=Object.fromEntries(years.map(y=>[y,read(y)]));
 townPatches.rural1880=read('rural-1880');
 for(const year of [1920,1950,1970]){const patch=townPatches[year],extra=read('rural-'+year);patch.add=[...(patch.add||[]),...(extra.add||[])];patch.streets=[...(patch.streets||[]),...(extra.streets||[])];if(extra.remove?.length)patch.remove=[...(patch.remove||[]),...extra.remove];}
-const getData=new Function('townSource','townPatches','mirrorPlat','correctLandmarks','commercialProfile',yearCode+patchCode+';return (sliderYear)=>{const builtYear=builtTownYear(sliderYear);'+dataCode+';data.meta={...data.meta,shownYear:builtYear,sliderYear};return mirrorPlat(data);}')(townSource,townPatches,mirrorPlat,correctLandmarks,commercialProfile);
+const getData=new Function('townSource','townPatches','mirrorPlat','correctLandmarks','commercialProfile','architecturalProfile',yearCode+patchCode+';return (sliderYear)=>{const builtYear=builtTownYear(sliderYear);'+dataCode+';data.meta={...data.meta,shownYear:builtYear,sliderYear};return mirrorPlat(data);}')(townSource,townPatches,mirrorPlat,correctLandmarks,commercialProfile,architecturalProfile);
 const cases=[[1870,1880,'bushnell-house-9','construction',-122,115],[1950,1960,'cole-building-10','demolition',-67,125],[1930,1940,'west-side-school-1897','fire',1280,-791]];
 for(const [from,to,id,event,x,z] of cases){
   const previous=getData(from),next=getData(to),plan=planTimeChange(previous,next,{x,z},14);
