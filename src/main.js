@@ -1,3 +1,4 @@
+import { commercialProfile } from "./commercial-profile.js";
 import { correctLandmarks } from "./historic-landmarks.js";
 import * as THREE from "three";
 import { resolveStartYear } from "./start-year.js";
@@ -1559,18 +1560,18 @@ function mountTown(builtYear, sliderYear = builtYear, source = "user") {
   // usable even in an era before or after the particular business existed.
   const detailPlaces = [
     { id: "cole-close", name: "Cole Building · storefront", x: -58, z: -174, look: [-58, -214], blurb: "Cole Building site; select 1900 for the detailed reconstruction." },
+    { id: "east-300-overview", name: "300 block · East Main", x: -760, z: -150, look: [-470, -217], blurb: "Walk along the 300 block toward Hurst." },
+    { id: "east-500-overview", name: "500 block · East Main", x: 50, z: -150, look: [350, -217], blurb: "Walk along the 500 block toward Gridley." },
+    { id: "east-300-shops", name: "300 block · storefronts", x: -598, z: -156, look: [-598, -217] },
+    { id: "east-500-shops", name: "500 block · storefronts", x: 150, z: -156, look: [150, -217] },
     { id: "east-400-overview", name: "400 block · East Main", x: -50, z: -120, look: [-350, -201], blurb: "Walk along the historic block toward Hurst." },
-    { id: "east-400-shops", name: "400 block · shops", x: -252, z: -173, look: [-252, -220], blurb: "Boston Store site and neighboring shops; select 1900 for detailed interiors." },
+    { id: "east-400-shops", name: "400 block · shops", x: -252, z: -173, look: [-252, -220], blurb: "Boston Store site and neighboring shops." },
     { id: "east-400-bank", name: "Bank of Bushnell · Hurst corner", x: -364, z: -122, look: [-305, -217], blurb: "Bank of Bushnell site." },
   ];
   data.places.push(...detailPlaces.filter(place => !data.places.some(p => p.id === place.id)));
-  if (sliderYear >= 1900 && sliderYear < 1920) {
-    const blockIds = new Set(["grocery-0", "dry-goods-1", "millinery-2", "hardware-3", "boots---shoes-4",
-      "bakery-5", "barber-6", "zook---johnson-7", "furniture-8", "bushnell-house-9", "cole-building-10"]);
-    for (const building of data.buildings) {
-      if (blockIds.has(building.id)) {
-        building.notes = (building.notes || "") + " High-detail rendering follows the existing footprint and facade record; undocumented finishes, glass, joinery and room contents are interpretive. Shops are viewed from outside.";
-      }
+  for (const building of data.buildings) {
+    if (commercialProfile(building, sliderYear) || (building.id === "cole-building-10" && sliderYear >= 1900 && sliderYear < 1920)) {
+      building.notes = (building.notes || "") + " Detailed storefront rendering uses available dimensions and façade records; undocumented finishes, windows, joinery and interior displays are interpretive, not historical evidence.";
     }
   }
   town = data;

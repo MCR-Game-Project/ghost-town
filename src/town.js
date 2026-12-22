@@ -1,4 +1,5 @@
-import {addEastMainLandmark,isEastMainLandmark} from "./east-main-landmark.js";
+import {addCommercialFacade} from "./commercial-facade.js";
+import {commercialProfile,COMMERCIAL_KINDS} from "./commercial-profile.js";
 import {addColeLandmark} from "./cole-landmark.js";
 import {addNaturalTrees,addFoundationShadows} from "./environment-detail.js";
 import * as THREE from "three";
@@ -3102,11 +3103,13 @@ export function buildTown(data, scene, options = {}) {
     const floorH = b.facade?.floorH ?? 12;
     const wallH = b.stories * floorH;
     const cole = b.id === "cole-building-10" && eraYear>=1900 && eraYear<1920;
-    const blockLandmark = isEastMainLandmark(b,eraYear);
+    const profile = cole ? null : commercialProfile(b,eraYear);
+    const blockLandmark = Boolean(profile);
+    if(profile) b={...b,facade:profile.facade};
     const landmark = cole || blockLandmark;
     const body = frame ? (era1880 ? paintOf1880(b, idHash(b.id)) : paintOf(b)) : brickOf(b);
     if(cole) addColeLandmark(b,wallH,{mats,buildingMatrix,put,box,scene,body});
-    else if(blockLandmark) addEastMainLandmark(b,wallH,{mats,buildingMatrix,put,box,scene,body,frame});
+    else if(blockLandmark) addCommercialFacade(b,wallH,{mats,buildingMatrix,put,box,scene,body,frame},profile);
     else {
       box(body, 0, wallH / 2, 0, b.width, wallH, b.depth);
       box(mats.stone, 0, 0.45, 0, b.width + 0.3, 0.9, b.depth + 0.3);
@@ -7558,7 +7561,7 @@ export function buildTown(data, scene, options = {}) {
     else if (b.id === "hendee-store-22") height = addHendeeStore(b);
     else if (b.id === "hendee-house-26") height = addHendeeHouse(b);
     else if (b.kind === "frame-store") height = addStore(b, true);
-    else if (b.kind === "brick-store" || b.kind === "hotel") height = addStore(b, b.material === "frame");
+    else if (COMMERCIAL_KINDS.has(b.kind)) height = addStore(b, b.material === "frame");
     else if (b.kind === "church") height = addChurch(b);
     else if (b.kind === "depot") height = addDepot(b);
     else if (b.kind === "elevator") height = addElevator(b);
