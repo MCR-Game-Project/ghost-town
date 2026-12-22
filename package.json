@@ -23,7 +23,8 @@
     "test:photo-optional": "node scripts/test-photo-optional.mjs",
     "test:photo-year": "node scripts/test-photo-year.mjs",
     "test:photo-migrate": "node scripts/test-photo-migrate.mjs",
-    "rendering-queue": "node scripts/rendering-queue.mjs"
+    "rendering-queue": "node scripts/rendering-queue.mjs",
+    "test": "node scripts/test-all.mjs"
   },
   "dependencies": {
     "three": "^0.170.0"

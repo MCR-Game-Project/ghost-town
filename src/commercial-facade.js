@@ -1,23 +1,10 @@
-// East Main, Hurst to Hail: high-detail, photo-informed early-1900s streetscape.
+// Reusable, data-driven storefront geometry for commercial streets in any town.
 // The existing dataset owns every building, dimension, facade and date.
 // Shop contents, trim colors and undocumented construction details are interpretive.
 import * as THREE from "three";
 import {mergeGeometries} from "three/addons/utils/BufferGeometryUtils.js";
 import {photoSurface} from "./textures.js";
 
-const types={
-  "grocery-0": ["coleBank","#514c40","bank"],
-  "dry-goods-1": ["blockDry","#465249","cloth"],
-  "millinery-2": ["blockHats","#736758","hats"],
-  "hardware-3": ["blockDrug","#53352c","drug"],
-  "boots---shoes-4": ["blockDry","#575141","cloth"],
-  "bakery-5": ["blockBakery","#695b41","bread"],
-  "barber-6": ["blockBarber","#647064","barber"],
-  "zook---johnson-7": ["blockHardware","#3c443c","hardware"],
-  "furniture-8": ["blockFurniture","#614731","furniture"],
-  "bushnell-house-9": ["blockHotel","#594a3e","hotel"],
-};
-export const isEastMainLandmark=(b,year)=>year>=1900&&year<1920&&Object.hasOwn(types,b.id)&&["brick-store","frame-store","hotel"].includes(b.kind);
 const cache=new WeakMap();
 const rng=(s)=>{let h=2166136261;for(const c of String(s))h=Math.imul(h^c.charCodeAt(0),16777619);return (h>>>0)/4294967295;};
 function shared(mats){
@@ -33,16 +20,17 @@ function shared(mats){
   cache.set(mats,m);return m;
 }
 
-export function addEastMainLandmark(b,wallH,api){
+export function addCommercialFacade(b,wallH,api,profile){
   const {mats,buildingMatrix,put,box,scene,body,frame}=api;
-  const s=shared(mats),f=b.facade||{},[backKey,paint,trade]=types[b.id];
-  const hw=b.width/2,hd=b.depth/2,frontN=Math.max(2,Math.min(8,f.bays||Math.round(b.width/(frame?14:12)))),upperN=f.upperBays||frontN;
+  const s=shared(mats),f=b.facade||{}, {backKey,finish:paint,trade,style}=profile,modern=style==="modern";
+  const hw=b.width/2,hd=b.depth/2,frontN=Math.max(1,f.bays),upperN=f.upperBays||frontN;
   const panels=[];
   const brick=body; // retains the building's recorded palette and historical brick material
-  const frameMat=s.frames.get(paint)||new THREE.MeshStandardMaterial({color:paint,roughness:.67,metalness:frame?0:.18,normalMap:photoSurface(frame?"paint":"corniceMetal")?.normalMap||null,normalScale:new THREE.Vector2(.32,.32)});
-  s.frames.set(paint,frameMat);
-  const back=s.backs.get(backKey)||new THREE.MeshStandardMaterial({map:photoSurface(backKey)?.map||photoSurface("coleShop")?.map||null,color:"#c7bfb1",emissive:"#30291d",emissiveIntensity:.18,roughness:.95});
-  s.backs.set(backKey,back);
+  const frameMat=s.frames.get(paint+frame)||new THREE.MeshStandardMaterial({color:paint,roughness:.67,metalness:frame?0:.18,normalMap:photoSurface(frame?"paint":"corniceMetal")?.normalMap||null,normalScale:new THREE.Vector2(.32,.32)});
+  s.frames.set(paint+frame,frameMat);
+  const backCacheKey=backKey||style;
+  const back=s.backs.get(backCacheKey)||new THREE.MeshStandardMaterial({map:backKey?photoSurface(backKey)?.map||null:null,color:modern?"#b5b8b3":"#c7bfb1",emissive:"#30291d",emissiveIntensity:.13,roughness:.95});
+  s.backs.set(backCacheKey,back);
   const fac=(side)=>buildingMatrix.clone().multiply(new THREE.Matrix4().makeRotationY(side*Math.PI/2).setPosition(side*hw,0,side?0:hd));
   const finish=(mat,g,side,repeat=false)=>{
     if(!g.index)g.setIndex(Array.from({length:g.getAttribute("position").count},(_,i)=>i));
@@ -107,7 +95,7 @@ export function addEastMainLandmark(b,wallH,api){
     rect(casing,side,x,bottom-.20,.09,w+.41,.13,.41);
     // Vary curtains and roller shades. The genuine geometry changes parallax.
     const curtain=s.goods[(seed+2)%s.goods.length],dep=frame?-.51:-.82;
-    if(seed%4!==1)for(const d of [-1,1])for(let j=0;j<4;j++)rect(curtain,side,x+d*(w*.41-j*.065),y,dep-(j%2)*.05,.07,h*.92,.075);
+    if(!modern&&seed%4!==1)for(const d of [-1,1])for(let j=0;j<2;j++)rect(curtain,side,x+d*(w*.41-j*.065),y,dep-(j%2)*.05,.07,h*.92,.075);
     if(seed%5===1)rect(s.goods[3],side,x,y+h*.26,dep,ww*.9,h*.37,.058);
     pane(side,x,y+hh*.25,z-.045,ww-.04,hh*.48);pane(side,x,y-hh*.25,z-.045,ww-.04,hh*.48);
   };
@@ -116,7 +104,7 @@ export function addEastMainLandmark(b,wallH,api){
   const arch=f.arches||(frame?"flat":"segmental"),doorAt=f.door==="left"?0:f.door==="center"?Math.floor((frontN-1)/2):f.door==="none"?-1:frontN-1;
   for(let i=0;i<upperN&&b.stories>1;i++){
     const x=-hw+ug*(i+.5),w=Math.min(f.winW||Math.max(2.1,ug*.49),ug-.65);
-    const desiredH=f.upperH||(b.stories>2?6.1:f.tall?8.3:6.7);
+    const desiredH=f.upperH||(modern?5.4:b.stories>2?6.1:f.tall?8.3:6.7);
     const center=wallH*(f.upperY||.72),h=Math.min(desiredH,(wallH-center-2.15)*2);
     upper.push(opening(x,center,w,h,archRise(arch,w)));
     if(b.stories>2)upper.push(opening(x,wallH*.45,w*.94,Math.min(5.8,wallH*.22),archRise(arch,w*.94)));
@@ -124,7 +112,7 @@ export function addEastMainLandmark(b,wallH,api){
   for(let i=0;i<frontN;i++){
     const x=-hw+gap*(i+.5);
     // A wide storefront recess with the doorway on the documented side.
-    ground.push(opening(x,4.95,Math.max(2.6,gap-.72),8.35,0));
+    ground.push(opening(x,4.95,gap-.72,8.35,0));
   }
   shell(0,b.width,[...upper,...ground]);
   box(body,0,wallH/2,-hd+.42,b.width,wallH,.84);
@@ -156,7 +144,7 @@ export function addEastMainLandmark(b,wallH,api){
       rect(frameMat,0,xx,4.85,.08,.23,8.5,.38);
       rect(s.stone,0,xx,.87,.12,.43,.42,.48);
       rect(frameMat,0,xx,8.65,.12,.42,.50,.48);
-      if(!frame)cylinder(frameMat,0,xx,4.83,.25,.10,7.42,.085);
+      if(!frame&&!modern)cylinder(frameMat,0,xx,4.83,.25,.10,7.42,.085);
     }
     rect(frameMat,0,x,9.03,.12,w+.12,.24,.40);
     rect(frameMat,0,x,8.80,.18,w+.20,.12,.45);
@@ -168,12 +156,12 @@ export function addEastMainLandmark(b,wallH,api){
     if(door){
       const dw=Math.min(3.5,w*.72),dx=w>5?x+(i===0?-1:1)*(w-dw)/2:x;
       const dz=-.85,dh=6.54;
-      rect(s.oak,0,dx,1.91,dz,dw-.13,2.32,.18);
-      rect(s.oak,0,dx,6.99,dz,dw-.13,.22,.20);
-      rect(s.oak,0,dx,3.11,dz,dw-.12,.19,.20);
+      rect(modern?frameMat:s.oak,0,dx,1.91,dz,dw-.13,2.32,.18);
+      rect(modern?frameMat:s.oak,0,dx,6.99,dz,dw-.13,.22,.20);
+      rect(modern?frameMat:s.oak,0,dx,3.11,dz,dw-.12,.19,.20);
       for(const d of [-1,1]){
-        rect(s.oak,0,dx+d*(dw/2-.08),4.36,dz,.17,dh,.18);
-        rect(s.white,0,dx+d*dw*.21,1.90,dz+.095,dw*.31,1.58,.04);
+        rect(modern?frameMat:s.oak,0,dx+d*(dw/2-.08),4.36,dz,.17,dh,.18);
+        if(!modern)rect(s.white,0,dx+d*dw*.21,1.90,dz+.095,dw*.31,1.58,.04);
       }
       pane(0,dx,5.06,dz+.035,dw-.38,3.56);
       rect(s.brass,0,dx+(i===0?1:-1)*(dw/2-.22),3.22,dz+.13,.12,.32,.045);
@@ -199,7 +187,7 @@ export function addEastMainLandmark(b,wallH,api){
     }
     // Front counter and era-appropriate display silhouettes, distinct by trade.
     const usable=w-.46;
-    if(!door){
+    if(!door && trade!=="closed" && trade!=="generic" && trade!=="office" && !modern){
       rect(s.oak,0,x,2.78,-1.25,usable,.13,1.50);
       if(trade==="bank"||trade==="hotel"){
         rect(s.oak,0,x,3.1,-3.2,usable,.93,.79);
@@ -234,10 +222,9 @@ export function addEastMainLandmark(b,wallH,api){
     }
     // Ceiling pendant behind glass for soft period atmosphere (no real-time
     // local lights, so the full block remains economical to render).
-    cylinder(s.brass,0,x,7.84,-2.1,.035,1.20);
-    ball(s.white,0,x,7.13,-2.1,.23,[1,.73,1]);
+    if(!modern&&trade!=="closed"){cylinder(s.brass,0,x,7.84,-2.1,.035,1.20);ball(s.white,0,x,7.13,-2.1,.23,[1,.73,1]);}
   }
-  const glassGeo=mergeGeometries(panels,false);
-  if(glassGeo){const mesh=new THREE.Mesh(glassGeo,s.glass);mesh.renderOrder=3;mesh.name="East Main plate glass: "+b.id;scene.add(mesh);}
+  const glassGeo=panels.length?mergeGeometries(panels,false):null;
+  if(glassGeo){const mesh=new THREE.Mesh(glassGeo,s.glass);mesh.renderOrder=3;mesh.name="Commercial facade glazing: "+b.id;scene.add(mesh);}
   for(const p of panels)p.dispose();
 }
