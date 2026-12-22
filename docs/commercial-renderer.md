@@ -36,3 +36,32 @@ npm test (or node scripts/test-visual-upgrade.mjs)
 Geometry tests instantiate new sample building IDs and compare Bushnell's three
 blocks across historical dates. The test canvas is a stand-in; it does not test GPU
 frame rate, pixel fidelity or mobile-browser performance.
+
+## Universal envelope extension
+`architecture-profile.js` provides a shared architectural classification for
+commercial, residential, worship, school/civic, industrial, utility, rail
+station and low-rise apartment records. `architectural-envelope.js` assembles
+walls around real recesses (not painted windows), shaped arch surrounds,
+foot-scaled texture coordinates, foundations, porch columns and steps, roof
+forms, attic openings, chimneys and drainage details. Materials are shared and
+pieces join the town's batched geometry path, including time-change groups.
+Unknown construction years use conservative 1880-era assumptions rather than
+morphing buildings simply because the slider moves. Explicit roof, pitch,
+bay count, floor height, door position, sash, porch and steeple fields take
+priority where supported. The high-detail commercial renderer remains active.
+Complex house plans (gable-ell, I-house, Queen Anne), elevators and explicitly
+photographed/custom landmark records retain the existing specialized path.
+Models beyond the low-rise limits or carrying unsupported features fall back
+to the previous renderer rather than silently discarding recorded features.
+All newly inferred features are illustrative, not claims about a historical
+building. No additional invented businesses or footprints have been added.
+The production location menu samples residential, church, utility and industrial
+records when present, with a historic school site for comparison. Larger-city
+streaming remains future work.
+
+Run the additional checks with:
+`node scripts/test-architecture.mjs`.
+This validates portable profiles, actual recessed window geometry using ray
+intersection, historical district samples, full-scene building selection,
+navigation and compatibility with construction transitions. It does not verify
+pixel fidelity or target-device frame rate.

@@ -1,3 +1,5 @@
+import {architecturalProfile} from "./architecture-profile.js";
+import {addArchitecturalEnvelope} from "./architectural-envelope.js";
 import {addCommercialFacade} from "./commercial-facade.js";
 import {commercialProfile,COMMERCIAL_KINDS} from "./commercial-profile.js";
 import {addColeLandmark} from "./cole-landmark.js";
@@ -2128,21 +2130,17 @@ export function buildTown(data, scene, options = {}) {
     const h = idHash(b.id);
     const era = genericEra(b);
     const yr = buildingYearNum(b);
-    const gridley = (b.name || "").startsWith("Gridley") || (b.id || "").startsWith("gridley-");
-    const onCrafford =
-      (b.facing === "+z" || b.facing === "-z") && Math.abs(b.z - 581) > 40 && Math.abs(b.z - 581) < 100;
     let plan = b.plan;
-    if (era === "e1900") {
+    if (!plan && era === "e1900") {
       const st = Number(b.stories) || 1.5;
       const roll = h % 3;
       if (roll === 0) plan = "queen-anne";
       else if (roll === 1 && (st >= 1.75 || (b.width >= 24 && b.depth >= 24 && h % 2 === 0))) plan = "foursquare";
       else plan = "bungalow";
-    } else if (era === "p1950") {
+    } else if (!plan && era === "p1950") {
       plan = yr >= 1960 ? "ranch" : "cape-cod";
     } else if (!plan) {
-      if (gridley || onCrafford) plan = "gable-front";
-      else if (era === "v1880") {
+      if (era === "v1880") {
         const roll = h % 20;
         if (roll < 5) plan = "italianate";
         else if (roll < 12) plan = "gable-front";
@@ -7501,6 +7499,7 @@ export function buildTown(data, scene, options = {}) {
       if (pal.white && mats[pal.white]) mats.siding = { ...mats.siding, white: mats[pal.white] };
     }
     let height = 20;
+    const envelope = architecturalProfile(b,eraYear);
     const handDrawn = Boolean(
       b.facade?.hendeeHome || b.facade?.turretHouse || b.facade?.studBarn || b.facade?.hoseTower || b.facade?.standpipe1889 || b.facade?.waterTower1914 ||
       b.facade?.ballCream || b.facade?.mcpCorner || b.facade?.hurst292 || b.facade?.funeralHome ||
@@ -7557,9 +7556,20 @@ export function buildTown(data, scene, options = {}) {
     else if (b.facade?.pioneer && b.kind === "house") height = addPioneerHouse(b);
     else if (b.facade?.pioneer && (b.kind === "frame-store" || b.kind === "brick-store")) height = addPioneerStore(b);
     else if (b.facade?.pioneer && (b.kind === "barn" || b.kind === "shed")) height = addPioneerBarn(b);
-    else if (b.kind === "house") height = addHouse(b);
     else if (b.id === "hendee-store-22") height = addHendeeStore(b);
     else if (b.id === "hendee-house-26") height = addHendeeHouse(b);
+    else if (b.id === "reformed-church") height = addReformedChurch(b);
+    else if (b.facade?.norcross) height = addNorcross(b);
+    else if (b.facade?.plainPlant) height = addPlainPlant(b);
+    else if (b.facade?.eastSide1904) height = addEastSideSchool(b);
+    else if (!NAMED_LANDMARKS.has(b.id) && b.id !== "high-school" && envelope?.renderer === "envelope") {
+      const body = b.material === "brick" ? brickOf(b) : b.material === "stone" ? mats.stone :
+        ["concrete","block","cement"].includes(b.material) ? mats.concreteBase :
+        ["metal","steel","iron"].includes(b.material) ? mats.tin :
+        envelope.family === "utility" && envelope.frame ? (mats.boardBatten[b.paint] || mats.boardBatten.weathered) : paintOf(b);
+      height = addArchitecturalEnvelope(b,envelope,{mats,box,put,buildingMatrix,scaleBoxUVs,body,gableFrontAt,gableAt,trueHip,clapboardTriangle,localBox,boxGeometry});
+    }
+    else if (b.kind === "house") height = addHouse(b);
     else if (b.kind === "frame-store") height = addStore(b, true);
     else if (COMMERCIAL_KINDS.has(b.kind)) height = addStore(b, b.material === "frame");
     else if (b.kind === "church") height = addChurch(b);
@@ -7567,10 +7577,7 @@ export function buildTown(data, scene, options = {}) {
     else if (b.kind === "elevator") height = addElevator(b);
     else if (b.kind === "mill") height = addMill(b);
     else if (b.kind === "barn") height = addBarn(b);
-    else if (b.facade?.norcross) height = addNorcross(b);
-    else if (b.facade?.plainPlant) height = addPlainPlant(b);
     else if (b.kind === "factory") height = addFactory(b);
-    else if (b.facade?.eastSide1904) height = addEastSideSchool(b);
     else if (b.kind === "school") height = addSchool(b);
     else height = addShed(b);
     if (savedMats) Object.assign(mats, savedMats);
