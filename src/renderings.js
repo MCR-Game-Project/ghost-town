@@ -124,6 +124,9 @@ function itemRow(item) {
     row.append(code);
   }
   if (item.status === "requested") {
+    const link = el("a", "button-link", "Generate 3D draft from approved photo");
+    link.href = `reconstruction.html?request=${encodeURIComponent(item.id)}`;
+    row.append(link);
     row.append(el("p", "wait", item.round > 1 ? "Reopened. Waiting for new before and after pictures." : "Waiting for before and after pictures."));
   }
   if (item.decidedBy && (item.status === "accepted" || item.status === "rejected")) {
