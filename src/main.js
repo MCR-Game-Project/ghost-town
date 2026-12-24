@@ -124,6 +124,7 @@ let picks = null;
 let townUpdate = null;
 let town = null;
 let townSource = null;
+let populationByYear = new Map();
 let townPatches = {};
 let shownBuiltYear = null;
 let shownSliderYear = null;
@@ -1566,6 +1567,7 @@ function mountTown(builtYear, sliderYear = builtYear, source = "user") {
   data.meta.shownYear = builtYear;
   // Round 4: the street surface and the cars follow the slider year inside a stop.
   data.meta.sliderYear = sliderYear;
+  data.meta.population = populationByYear.get(sliderYear) ?? null;
   mirrorPlat(data);
   townGroup.updateMatrixWorld(true);
   const focus = mode === "overview" ? worldToPlat(orbit.target.x,orbit.target.z) : player;
@@ -1624,7 +1626,7 @@ onCensusYear = (year, source = "user") => {
     // preview/vehicles: cars, street lamps, rolling stock, and wagons change with the slider year.
     bands.push("landmarks-" + [1881, 1882, 1885, 1902, 1933, 1939, 1955].filter(y => value >= y).length);
     bands.push(vehicleBand(value));
-    bands.push(peopleBand(value));
+    bands.push(peopleBand(value, populationByYear.get(value)));
     return bands.join("|") || "same";
   };
   const current = requestedBuiltYear ?? shownBuiltYear;
@@ -1788,6 +1790,7 @@ async function main() {
   light.addEventListener("change",()=>setLighting(light.value));
   // Open at ?year=, else the town's startYear (bushnell-years.json), else its earliest year. Never year 0.
   const yearsData = await yearsPromise.catch(() => null);
+  populationByYear = new Map((yearsData?.years || []).filter(row=>Number.isFinite(row.population)).map(row=>[row.year,row.population]));
   const sliderYear = resolveStartYear(params.get("year"), yearsData);
   shownSliderYear = sliderYear;
   await visualsPromise;

@@ -5,6 +5,7 @@ import {buildTown} from "../src/town.js";
 import {architecturalProfile} from "../src/architecture-profile.js";
 import {correctLandmarks} from "../src/historic-landmarks.js";
 import {disposeObjects} from "../src/dispose-town.js";
+import {mirrorPlat} from "../src/orient.js";
 // Real Three geometry; canvas textures are test stand-ins, not screenshots.
 const grad={addColorStop(){}};
 globalThis.ImageData=class{constructor(w,h){this.width=w;this.height=h;this.data=new Uint8ClampedArray(w*h*4)}};
@@ -77,14 +78,18 @@ for(const year of [1870,1880,1900,1931,1970,2010]){
  console.log("PASS",year,"central district",buildings.length,"eligible",eligible.length,JSON.stringify(families),checked);
 }
 // Full scene regression uses the actual town (not just separately rendered building groups).
-const city=getData(1900),parent=new THREE.Group(),model=buildTown(city,parent);
+const city=mirrorPlat(getData(1900)),parent=new THREE.Group(),model=buildTown(city,parent);
 assert.equal(model.picks.children.length,city.buildings.length);
+for(const id of ["street-life","street-life-face","street-life-cloth"]){
+ const p=city.places.find(v=>v.id===id);assert(p,id);
+ assert([p.x,p.z,...p.look].every(Number.isFinite));
+}
+console.log("PASS street-life face and clothing destinations in actual mirrored town");
 let faces=0;parent.traverse(o=>{if(o.isMesh){const geo=o.geometry;faces+=(geo.index?.count||geo.attributes.position.count)/3;}});
 console.log("PASS full scene selection",model.picks.children.length,"triangles",Math.round(faces));
 disposeObjects(parent.children);
 
 // Exercise the actual production location menu assembly.
-const {mirrorPlat}=await import("../src/orient.js");
 const {commercialProfile}=await import("../src/commercial-profile.js");
 const main=fs.readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
 const patchCode=main.slice(main.indexOf('function applyTownPatch'),main.indexOf('function disposeTown'));

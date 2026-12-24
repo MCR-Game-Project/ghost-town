@@ -1,8 +1,11 @@
+import {faceMotion,clothMotion,faceDelta,garmentDelta,addMotionTargets} from "./person-motion.js";
+import {routeMotion,gaitForDistance,safePath,estimatedStreetCount} from "./street-life.js";
 import * as THREE from "three";
 import { worldToPlat } from "./orient.js";
 import {
   makeHeadGeo,
   makeEyeWhitesGeo,
+  makeEyelidsGeo,
   makeIrisesGeo,
   makeBrowsGeo,
   makeMouthGeo,
@@ -33,6 +36,8 @@ import {
   makeUpperArmGeo,
   makeForearmGeo,
   makeHandGeo,
+  makeParcelGeo,
+  makeShoppingBagGeo,
   makePuffSleeveGeo,
   makeHatCrownCylGeo,
   makeFedoraCrownGeo,
@@ -81,14 +86,14 @@ export function populationForYear(year) {
 export function peopleEraFor(year) {
   if (year < 1880) return "pioneer";     // 1854-1879: frock coats, vests, wide hats; full skirts, shawls, bonnets
   if (year < 1900) return "victorian";   // 1880-1899: sack suits, bowlers; bustles & leg-o'-mutton sleeves
-  if (year < 1910) return "edwardian";   // 1900-1909: sack suits, bowlers; shirtwaists & long flared skirts
-  if (year < 1930) return "jazz";        // 1910-1929: boaters, fedoras; shorter skirts & cloche hats
+  if (year < 1920) return "edwardian";   // 1900s and 1910s: sack suits, shirtwaists and longer skirts
+  if (year < 1930) return "jazz";        // 1920s: boaters, fedoras, cloche hats
   if (year < 1950) return "depression";  // 1930-1949: fedoras, overalls; print dresses
   return "midcentury";                   // 1950-1970+: casual slacks, skirts, work clothes
 }
 
-export function peopleBand(year) {
-  const popBucket = Math.round(populationForYear(year) / 250);
+export function peopleBand(year, population=populationForYear(year)) {
+  const popBucket = estimatedStreetCount({meta:{population}},year);
   return `${peopleEraFor(year)}:${popBucket}`;
 }
 
@@ -109,13 +114,13 @@ function makeRng(seed) {
 
 const pick = (arr, r) => arr[Math.floor(r() * arr.length) % arr.length];
 
-const SKIN_TONES = ["#d6a785", "#c89672", "#b98460", "#dcb18f", "#ae7b58", "#c28e6b"];
+const SKIN_TONES = ["#c59a83", "#b88b73", "#a77a61", "#d2ad96", "#80583f", "#c0947c", "#e1bfaa", "#9b705b"];
 const HAIR_TONES = ["#261d17", "#3f2c1f", "#5e432c", "#7c603f", "#55504c", "#1a1614", "#8e877e"];
 const EYE_TONES = ["#2c2018", "#352c24", "#2f3d48", "#483526"];
 
 function lipToneFor(skinHex) {
   const c = new THREE.Color(skinHex);
-  c.lerp(new THREE.Color("#844038"), 0.56);
+  c.lerp(new THREE.Color("#874f46"), 0.28);
   return `#${c.getHexString()}`;
 }
 
@@ -163,18 +168,6 @@ function ensureClothed(profile) {
 
 function ensureNeighborVariety(actors, rng) {
   const poses = ["casual", "hip", "folded", "chatting"];
-  const hatSwap = {
-    cloche: "none",
-    none: "cloche",
-    boater: "fedora",
-    fedora: "boater",
-    bowler: "boater",
-    wide: "cap",
-    cap: "wide",
-    bonnet: "edwardian",
-    edwardian: "bonnet",
-    tophat: "wide",
-  };
   const done = [];
   for (const a of actors) {
     const near = done.filter((b) => Math.hypot(a.x - b.x, a.z - b.z) < 16);
@@ -206,14 +199,8 @@ function ensureNeighborVariety(actors, rng) {
     const hatClash = near.find(
       (b) => b.profile.hatStyle === p.hatStyle && colorDist2(b.profile.hatColor, p.hatColor) < 0.025,
     );
-    if (hatClash) {
-      const alt = hatSwap[p.hatStyle];
-      if (alt && !near.some((b) => b.profile.hatStyle === alt)) {
-        p.hatStyle = alt;
-      } else {
-        p.hatColor = shiftHex(p.hatColor, 0.2, rng);
-      }
-    }
+    // Keep the era-selected silhouette; vary only the color.
+    if (hatClash) p.hatColor = shiftHex(p.hatColor, 0.2, rng);
     done.push(a);
   }
 }
@@ -746,7 +733,7 @@ function distPointSeg(px, pz, ax, az, bx, bz) {
 
 export function addPeople(data, scene, year, colliders, modernPaved, trees = []) {
   const era = peopleEraFor(year);
-  const targetCount = peopleCountForYear(year);
+  const targetCount = estimatedStreetCount(data,year, /Bushnell/i.test(data.meta?.place||"")?populationForYear(year):undefined);
   if (!targetCount) return null;
 
   const streets = (data.streets || []).filter((s) => !s.points);
@@ -806,7 +793,7 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
 
   const groundYAt = (x, z) => {
     if (modernPaved) {
-      if (x >= -480 && x <= -220 && z >= 174 && z <= 202) return 1.325;
+      if (x >= -480 && x <= -220 && z >= 174 && z <= 202) return 0.505;
       if (x >= 280 && x <= 520 && z >= 80 && z <= 132) return 0.50;
       if (x >= 335 && x <= 425 && z >= 168 && z <= 184) return 0.41;
       if (Math.abs(Math.abs(z) - 156) < 42 || (Math.abs(x + 420) < 42 && z >= 180 && z <= 520)) return 0.32;
@@ -833,7 +820,7 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
         if (Math.abs(x - b.x) <= b.width / 2 + 14 && Math.abs(z - b.z) <= b.depth / 2 + 16) return 0.085;
       }
     }
-    return -0.3;
+    return 0.05;
   };
 
   // Split boardwalks into safe single-block spans clear of cross-streets.
@@ -867,8 +854,8 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
   for (const w of data.boardwalks || []) {
     const cuts = w.axis === "x" ? crossZ : crossX;
     for (const [a, b] of splitSpan(w.from, w.to, cuts)) {
-      const laneOff = w.axis === "x" ? (w.at > 0 ? -1.4 : 1.4) : 0;
-      sidewalkSpots.push({ axis: w.axis, at: w.at + laneOff, from: a + 4, to: b - 4 });
+      const laneOff=Math.min(1.45,w.width*.22);
+      for(const offset of [-laneOff,laneOff])sidewalkSpots.push({axis:w.axis,at:w.at+offset,from:a+4,to:b-4});
     }
   }
   if (modernPaved) {
@@ -946,6 +933,13 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
   const actors = [];
 
   const addActor = (spec) => {
+    if(actors.some(a=>{
+      if(Math.hypot(a.x-spec.x,a.z-spec.z)<2.4)return true;
+      if(spec.kind==="walk"&&a.kind!=="walk")return distPointSeg(a.x,a.z,spec.ax,spec.az,spec.bx,spec.bz)<1.25;
+      if(a.kind==="walk"&&spec.kind!=="walk")return distPointSeg(spec.x,spec.z,a.ax,a.az,a.bx,a.bz)<1.25;
+      if(a.kind==="walk"&&spec.kind==="walk")return Math.min(distPointSeg(a.ax,a.az,spec.ax,spec.az,spec.bx,spec.bz),distPointSeg(a.bx,a.bz,spec.ax,spec.az,spec.bx,spec.bz),distPointSeg(spec.ax,spec.az,a.ax,a.az,a.bx,a.bz),distPointSeg(spec.bx,spec.bz,a.ax,a.az,a.bx,a.bz))<2;
+      return false;
+    }))return;
     const rRoll = rng();
     let role;
     if (rRoll < 0.34) role = "man";
@@ -953,12 +947,18 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
     else if (rRoll < 0.84) role = "farmer";
     else role = rng() < 0.52 ? "boy" : "girl";
     const profile = dressProfile(era, role, rng);
+    // Facial proportions and age/build vary by individual; the hat and all
+    // facial parts use the same local transformation.
+    profile.headWidth=.94+rng()*.13;profile.headDepth=.94+rng()*.12;
+    profile.headHeight=.97+rng()*.08;
+    const carry=spec.kind==="walk"&&role!=="boy"&&role!=="girl"&&rng()<.26?(year<1930?"parcel":"bag"):null;
     actors.push({
       ...spec,
       profile,
+      carry,
       phase: rng() * Math.PI * 2,
       weightSide: rng() < 0.5 ? -1 : 1,
-      poseType: pick(["casual", "hip", "folded", "chatting"], rng),
+      poseType: pick(["casual", "casual", "casual", "hip", "folded", "chatting"], rng),
       lookBias: (rng() - 0.5) * 0.56,
       headTilt: (rng() - 0.5) * 0.10,
       armBiasL: 0.22 + rng() * 0.32,
@@ -1062,7 +1062,7 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
       const bz = seg.axis === "x" ? seg.at : b;
       const mx = (ax + bx) / 2;
       const mz = (az + bz) / 2;
-      if (isClear(ax, az) && isClear(mx, mz) && isClear(bx, bz)) {
+      if (safePath(ax,az,bx,bz,isClear)) {
         const stroll = rng() < 0.72 && Math.hypot(bx - ax, bz - az) > 18;
         addActor(
           stroll
@@ -1076,7 +1076,7 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
                 z: mz,
                 y: groundYAt(mx, mz),
                 yaw: Math.atan2(bx - ax, bz - az),
-                speed: 2.2 + rng() * 0.9,
+                speed: 2.5 + rng() * 1.0,
               }
             : {
                 kind: "idle",
@@ -1103,7 +1103,7 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
       const jx = sp.x + (i >= depotSpots.length ? (rng() - 0.5) * 6 : 0);
       if (isClear(jx, sp.z, true) && !actors.some((a) => Math.hypot(a.x - jx, a.z - sp.z) < 3.4)) {
         addActor({
-          kind: i % 3 === 0 ? "walk" : "idle",
+          kind: i % 3 === 0 && safePath(Math.max(sp.minX,jx-10),sp.z,Math.min(sp.maxX,jx+10),sp.z,(x,z)=>isClear(x,z,true)) ? "walk" : "idle",
           ax: Math.max(sp.minX, jx - 10),
           az: sp.z,
           bx: Math.min(sp.maxX, jx + 10),
@@ -1132,6 +1132,37 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
   const count = actors.length;
   if (!count) return null;
 
+  // A real street-level review stop, selected from populated storefront
+  // sidewalk positions rather than a fixed Bushnell coordinate.
+  if (Array.isArray(data.places)) {
+    const distanceToStore = a => Math.min(Infinity,...storeSpots.map(p=>Math.hypot(p.x-a.x,p.z-a.z)));
+    const candidates=actors.filter(a=>a.kind==="idle").sort((a,b)=>distanceToStore(a)-distanceToStore(b));
+    const reviewClear=(x,z,tx,tz)=>!insideBuilding(x,z,1.6)&&!onTrack(x,z,4)&&!nearPropOrTree(x,z)
+      &&!actors.some(b=>b.kind==="walk"?distPointSeg(x,z,b.ax,b.az,b.bx,b.bz)<2.8:Math.hypot(b.x-x,b.z-z)<2.8)
+      &&safePath(x,z,tx,tz,(px,pz)=>!insideBuilding(px,pz,.25));
+    const review=(id,name,list,distances)=>{
+      for(const a of list)for(const d of distances)for(const offset of [.25,-.25,.6,-.6,1.05,-1.05]){
+        const x=a.x+Math.sin(a.yaw+offset)*d,z=a.z+Math.cos(a.yaw+offset)*d;
+        if(!reviewClear(x,z,a.x,a.z))continue;
+        data.places.push({id,name,x,z,look:[a.x,a.z]});return;
+      }
+    };
+    review("street-life","Street life · pedestrian close-up",candidates,[10,13,8]);
+    const adults=candidates.filter(a=>a.profile.role!=="boy"&&a.profile.role!=="girl");
+    review("street-life-face","Street life · facial expressions",adults,[4.7,6,7.5]);
+    const walkers=actors.filter(a=>a.kind==="walk"&&(a.profile.skirtKind!=="none"||a.profile.coatTailLen>0||a.profile.shawlColor));
+    walkers.sort((a,b)=>distanceToStore(a)-distanceToStore(b));
+    garmentReview:for(const a of walkers){
+      const tx=(a.ax+a.bx)/2,tz=(a.az+a.bz)/2,angle=Math.atan2(a.bx-a.ax,a.bz-a.az);
+      for(const side of [-1,1])for(const d of [12,15,10]){
+        const x=tx+Math.sin(angle+side*Math.PI/2)*d,z=tz+Math.cos(angle+side*Math.PI/2)*d;
+        if(!reviewClear(x,z,tx,tz))continue;
+        data.places.push({id:"street-life-cloth",name:"Street life · walking and clothing",x,z,look:[tx,tz]});break garmentReview;
+      }
+    }
+  }
+
+
   // Two clean PBR materials (no photo textures): matte skin/fabric + slightly satin shoes/eyes.
   const matCloth = new THREE.MeshStandardMaterial({
     color: "#ffffff",
@@ -1142,8 +1173,8 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
   const matSkin = new THREE.MeshStandardMaterial({
     color: "#ffffff",
     vertexColors: true,
-    roughness: 0.68,
-    metalness: 0.02,
+    roughness: 0.84,
+    metalness: 0.0,
   });
   const matTrim = new THREE.MeshStandardMaterial({
     color: "#ffffff",
@@ -1165,6 +1196,16 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
   };
   matCloth.customProgramCacheKey=()=> "fabric-grain-v1";
 
+  matSkin.onBeforeCompile=shader=>{
+    const head="#include <common>";
+    shader.vertexShader=shader.vertexShader.replace(head,head+"\nvarying vec3 vSkinPos;").replace("#include <begin_vertex>","#include <begin_vertex>\nvSkinPos=position;");
+    shader.fragmentShader=shader.fragmentShader.replace(head,head+"\nvarying vec3 vSkinPos;").replace("#include <color_fragment>",`#include <color_fragment>
+      float detail=sin(vSkinPos.x*181.7+sin(vSkinPos.z*90.3))*sin(vSkinPos.y*213.5+vSkinPos.z*123.1);
+      float fade=1.-smoothstep(.003,.025,length(fwidth(vSkinPos)));
+      diffuseColor.rgb*=1.+.018*detail*fade;`);
+  };
+  matSkin.customProgramCacheKey=()=>"human-skin-grain-v1";
+
   const parts = [];
   // farOk: part is drawn at the far LOD (beyond ~60 ft). Facial/trim details stay close-only.
   const makePart = (geoHi, geoLo = null, mat = matCloth, shadow = true, farOk = true) => {
@@ -1180,11 +1221,14 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
   };
 
   // Head & Face
-  const heads = makePart(makeHeadGeo("hi"), makeHeadGeo("lo"), matSkin);
-  const eyeWhites = makePart(makeEyeWhitesGeo(), null, matTrim, false, false);
-  const irises = makePart(makeIrisesGeo(), null, matTrim, false, false);
-  const brows = makePart(makeBrowsGeo(), null, matCloth, false, false);
-  const mouths = makePart(makeMouthGeo(), null, matCloth, false, false);
+  const facial=(geo,kind,n)=>addMotionTargets(geo,n,(x,y,z,m)=>faceDelta(x,y,z,kind,m));
+  const cloth=(geo,kind)=>addMotionTargets(geo,4,(x,y,z,m)=>garmentDelta(x,y,z,kind,m));
+  const heads = makePart(facial(makeHeadGeo("hi"),"head",2), makeHeadGeo("lo"), matSkin);
+  const eyeWhites = makePart(facial(makeEyeWhitesGeo(),"eye",1), null, matTrim, false, false);
+  const irises = makePart(facial(makeIrisesGeo(),"iris",3), null, matTrim, false, false);
+  const eyelids = makePart(facial(makeEyelidsGeo(),"lid",1), null, matSkin, false, false);
+  const brows = makePart(facial(makeBrowsGeo(),"brow",1), null, matCloth, false, false);
+  const mouths = makePart(facial(makeMouthGeo(),"mouth",2), null, matCloth, false, false);
   const beards = makePart(makeBeardGeo("hi"), makeBeardGeo("lo"), matCloth, false);
   const necks = makePart(makeNeckGeo("hi"), makeNeckGeo("lo"), matSkin);
   const hairBases = makePart(makeHairBaseGeo("hi"), makeHairBaseGeo("lo"));
@@ -1196,20 +1240,20 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
   const torsosShirt = makePart(makeTorsoShirtGeo("hi"), makeTorsoShirtGeo("lo"));
   const torsosWomen = makePart(makeTorsoWomenGeo("hi"), makeTorsoWomenGeo("lo"));
   const pelvises = makePart(makePelvisGeo("hi"), makePelvisGeo("lo"));
-  const coatTails = makePart(makeCoatTailGeo("hi"), makeCoatTailGeo("lo"));
+  const coatTails = makePart(cloth(makeCoatTailGeo("hi"),"coat"), cloth(makeCoatTailGeo("lo"),"coat"));
   const shirtFronts = makePart(makeShirtFrontGeo(), null, matCloth, false, false);
   const womanCollars = makePart(makeWomanCollarGeo(), null, matCloth, false, false);
   const lapels = makePart(makeLapelsGeo(), null, matCloth, false, false);
   const ties = makePart(makeTieGeo(), null, matCloth, false, false);
   const vests = makePart(makeVestGeo("hi"), makeVestGeo("lo"), matCloth, false);
   const overallsBibs = makePart(makeOverallsBibGeo("hi"), makeOverallsBibGeo("lo"), matCloth, false);
-  const shawls = makePart(makeShawlGeo("hi"), makeShawlGeo("lo"));
+  const shawls = makePart(cloth(makeShawlGeo("hi"),"shawl"), cloth(makeShawlGeo("lo"),"shawl"));
 
   // Skirts
-  const skirtsFull = makePart(makeSkirtFullGeo("hi"), makeSkirtFullGeo("lo"));
-  const skirtsBustle = makePart(makeSkirtBustleGeo("hi"), makeSkirtBustleGeo("lo"));
-  const skirtsMid = makePart(makeSkirtMidGeo("hi"), makeSkirtMidGeo("lo"));
-  const skirtsShort = makePart(makeSkirtShortGeo("hi"), makeSkirtShortGeo("lo"));
+  const skirtsFull = makePart(cloth(makeSkirtFullGeo("hi"),"full"), cloth(makeSkirtFullGeo("lo"),"full"));
+  const skirtsBustle = makePart(cloth(makeSkirtBustleGeo("hi"),"bustle"), cloth(makeSkirtBustleGeo("lo"),"bustle"));
+  const skirtsMid = makePart(cloth(makeSkirtMidGeo("hi"),"mid"), cloth(makeSkirtMidGeo("lo"),"mid"));
+  const skirtsShort = makePart(cloth(makeSkirtShortGeo("hi"),"short"), cloth(makeSkirtShortGeo("lo"),"short"));
 
   // Articulated 2-segment Limbs, Hands & Shoes
   const thighHi = makeThighGeo("hi");
@@ -1241,6 +1285,8 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
   const handsR = makePart(handHi, handLo, matSkin, false);
   const puffsL = makePart(puffHi, puffLo);
   const puffsR = makePart(puffHi, puffLo);
+  const parcels = makePart(makeParcelGeo(),makeParcelGeo(),matCloth);
+  const shoppingBags = makePart(makeShoppingBagGeo(),makeShoppingBagGeo(),matCloth);
 
   // Hats
   const hatCrowns = makePart(makeHatCrownCylGeo("hi"), makeHatCrownCylGeo("lo"));
@@ -1263,7 +1309,8 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
     const tucked = p.hatStyle === "bonnet" || p.hatStyle === "cloche";
 
     bind(heads, i, p.skin);
-    bind(eyeWhites, i, "#f4f1ea");
+    bind(eyeWhites, i, "#d0c5b7");
+    bind(eyelids, i, p.skin);
     bind(irises, i, p.eyeColor);
     bind(brows, i, p.hair);
     bind(mouths, i, p.lipColor);
@@ -1314,6 +1361,8 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
     bind(fArmsR, i, forearmCol);
     bind(handsL, i, p.skin);
     bind(handsR, i, p.skin);
+    if(a.carry==="parcel")bind(parcels,i,"#9c7953");
+    if(a.carry==="bag")bind(shoppingBags,i,"#c3a47b");
     if (p.puffSleeve) {
       bind(puffsL, i, p.sleeveColor);
       bind(puffsR, i, p.sleeveColor);
@@ -1351,6 +1400,10 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
     m.castShadow = part.shadow;
     m.receiveShadow = part.shadow;
     m.frustumCulled = false;
+    // Allocate the per-instance morph texture at full capacity before the
+    // visible count is reset; the compact LOD slots are rewritten each frame.
+    const morphCount=geo.morphAttributes.position?.length||0;
+    if(morphCount){m.setMorphAt(0,{morphTargetInfluences:new Array(morphCount).fill(0)});m.morphTexture.needsUpdate=true;}
     m.count = 0;
     allMeshes.push(m);
     return m;
@@ -1373,6 +1426,10 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
   const partMat = new THREE.Matrix4();
   const headMat = new THREE.Matrix4();
   const tParent = new THREE.Matrix4();
+  const upperPose = new THREE.Matrix4();
+  const upperPivot = new THREE.Vector3(0,3.36,0);
+  const upperOffset = new THREE.Vector3();
+  const shapeScale = new THREE.Matrix4();
   const hipMat = new THREE.Matrix4();
   const kneeMat = new THREE.Matrix4();
   const ankleMat = new THREE.Matrix4();
@@ -1389,7 +1446,7 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
 
   const lodFar = new Int8Array(count);
 
-  const setMat = (part, i, mat) => {
+  const setMat = (part, i, mat, weights) => {
     if (!part.used[i]) return;
     const far = lodFar[i] && part.meshLo;
     if (lodFar[i] && !part.farOk) return;
@@ -1398,9 +1455,10 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
     const slot = far ? part.loN++ : part.hiN++;
     mesh.setMatrixAt(slot, mat);
     mesh.setColorAt(slot, part.colorOf[i]);
+    if(mesh.morphTexture&&weights)mesh.setMorphAt(slot,{morphTargetInfluences:weights});
   };
 
-  const setLocal = (part, i, parentMat, lx, ly, lz, rx, ry, rz, sx, sy, sz) => {
+  const setLocal = (part, i, parentMat, lx, ly, lz, rx, ry, rz, sx, sy, sz, weights) => {
     if (!part.used[i]) return;
     pos.set(lx, ly, lz);
     euler.set(rx, ry, rz, "YXZ");
@@ -1408,7 +1466,7 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
     scl.set(sx, sy, sz);
     partMat.compose(pos, quat, scl);
     finalMat.multiplyMatrices(parentMat, partMat);
-    setMat(part, i, finalMat);
+    setMat(part, i, finalMat, weights);
   };
 
   const computeLegChain = (hipX, hipY, hipRx, hipRz, kneeRx, ankleRx, buildS, soleOut, out) => {
@@ -1448,7 +1506,7 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
     scl.set(buildS, 1, buildS);
     shoulderMat.compose(pos, quat, scl);
 
-    finalMat.multiplyMatrices(rootMat, shoulderMat);
+    finalMat.multiplyMatrices(upperPose, shoulderMat);
     setMat(uPart, i, finalMat);
 
     if (showPuff) {
@@ -1457,7 +1515,7 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
       quat.setFromEuler(euler);
       scl.set(1.08, 1.08, 1.08);
       partMat.compose(pos, quat, scl);
-      finalMat.multiplyMatrices(rootMat, shoulderMat).multiply(partMat);
+      finalMat.multiplyMatrices(upperPose, shoulderMat).multiply(partMat);
       setMat(puffPart, i, finalMat);
     }
 
@@ -1468,7 +1526,7 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
     partMat.compose(pos, quat, scl);
     elbowMat.multiplyMatrices(shoulderMat, partMat);
 
-    finalMat.multiplyMatrices(rootMat, elbowMat);
+    finalMat.multiplyMatrices(upperPose, elbowMat);
     setMat(fPart, i, finalMat);
 
     pos.set(0, -0.86, 0);
@@ -1478,8 +1536,9 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
     partMat.compose(pos, quat, scl);
     wristMat.multiplyMatrices(elbowMat, partMat);
 
-    finalMat.multiplyMatrices(rootMat, wristMat);
+    finalMat.multiplyMatrices(upperPose, wristMat);
     setMat(hPart, i, finalMat);
+    if(side===1){setMat(parcels,i,finalMat);setMat(shoppingBags,i,finalMat);}
   };
 
   const soleL = { y: 0 };
@@ -1536,45 +1595,28 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
       let headYaw = 0;
       let headPitch = 0;
       let headRoll = 0;
+      let strideMotion={walking:false};
+      const performanceSeed=(year*7919+i*104729)>>>0;
+      const talking=a.kind==="idle"&&a.poseType==="chatting"&&actors.some(b=>b!==a&&b.kind==="idle"&&Math.hypot(a.x-b.x,a.z-b.z)<12);
+      const expression=faceMotion(elapsed,performanceSeed,{chat:talking,walking:a.kind==="walk"});
 
       const longSkirt = p.skirtKind === "full" || p.skirtKind === "bustle";
       const hasSkirt = p.skirtKind !== "none";
 
       if (a.kind === "walk") {
-        const dist = Math.hypot(a.bx - a.ax, a.bz - a.az);
-        const period = Math.max(4, (dist * 2) / a.speed);
-        if (a.u0 == null) {
-          const along = dist > 0.1 ? ((a.x - a.ax) * (a.bx - a.ax) + (a.z - a.az) * (a.bz - a.az)) / (dist * dist) : 0.5;
-          a.u0 = Math.max(0.02, Math.min(0.48, along * 0.5));
-        }
-        const u = (elapsed / period + a.u0) % 1;
-        const going = u < 0.5;
-        const t = going ? u * 2 : (1 - u) * 2;
-        px = a.ax + (a.bx - a.ax) * t;
-        pz = a.az + (a.bz - a.az) * t;
-        py = groundYAt(px, pz);
-        yaw = Math.atan2(a.bx - a.ax, a.bz - a.az) + (going ? 0 : Math.PI);
-
-        const stride = elapsed * a.speed * 1.85 + a.phase;
-        const s = Math.sin(stride);
-        const c = Math.cos(stride);
-        const maxStride = longSkirt ? 0.14 : hasSkirt ? 0.22 : 0.38;
-
-        hipRxL = -s * maxStride;
-        hipRxR = s * maxStride;
-        kneeRxL = Math.max(0.05, (longSkirt ? 0.16 : 0.40) * Math.max(0, c) + 0.10 * Math.max(0, s));
-        kneeRxR = Math.max(0.05, (longSkirt ? 0.16 : 0.40) * Math.max(0, -c) + 0.10 * Math.max(0, -s));
-        ankleRxL = -(hipRxL + kneeRxL) * 0.85;
-        ankleRxR = -(hipRxR + kneeRxR) * 0.85;
-
-        uArmRxL = s * 0.34;
-        uArmRxR = -s * 0.34;
-        elbowRxL = -0.28 - 0.22 * Math.max(0, -s);
-        elbowRxR = -0.28 - 0.22 * Math.max(0, s);
-        torsoYaw = -s * 0.09;
-        torsoLean = 0.055;
-        headYaw = a.lookBias * 0.45 + Math.sin(stride * 0.5) * 0.06;
-        headRoll = a.headTilt * 0.5;
+        const motion=routeMotion(a,elapsed);
+        px=motion.x;pz=motion.z;py=groundYAt(px,pz);yaw=motion.yaw;
+        const gait=gaitForDistance(motion.distance,motion.speed,hs,p.skirtKind,a.phase/(2*Math.PI));
+        strideMotion={walking:true,swing:gait.swing,weight:gait.weight,speed:motion.speed,phase:gait.cycle};
+        hipRxL=gait.left.hip;hipRxR=gait.right.hip;
+        kneeRxL=gait.left.knee;kneeRxR=gait.right.knee;
+        ankleRxL=gait.left.ankle;ankleRxR=gait.right.ankle;
+        uArmRxL=gait.swing*.19;uArmRxR=-gait.swing*.19;
+        elbowRxL=-.14-.12*Math.max(0,-gait.swing);
+        elbowRxR=-.14-.12*Math.max(0,gait.swing);
+        torsoYaw=-gait.swing*.045;torsoLean=.025*gait.move;
+        headYaw=a.lookBias*.32+gait.weight*.025;
+        headRoll=a.headTilt*.4;
       } else {
         // Varied natural contrapposto idle poses (non-stiff even in static shots)
         const idle = elapsed * 1.05 + a.phase;
@@ -1657,8 +1699,13 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
         }
       }
 
+      // Small gaze and nod gestures, never head-snapping toward the camera.
+      headYaw+=expression.gazeX*.045;
+      headPitch+=expression.nod+expression.gazeY*.035;
+      const fabric=clothMotion(elapsed,performanceSeed,strideMotion);
+      if(a.carry){uArmRxR=.04;uArmRzR=.035;elbowRxR=-.26;}
       if (haveCam) {
-        const dist = Math.hypot(px - camX, pz - camZ);
+        const dist = Math.hypot(px - camX, pz - camZ, Math.max(0,(camera.position.y||0)-5));
         if (a._far) a._far = dist > 60;
         else a._far = dist > 72;
         lodFar[i] = a._far ? 1 : 0;
@@ -1698,13 +1745,14 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
       finalMat.multiplyMatrices(rootMat, chainR.ankle);
       setMat(shoesR, i, finalMat);
 
-      // Torso & Pelvis (with subtle natural yaw/lean)
-      pos.set(0, 0, 0);
-      euler.set(torsoLean, torsoYaw, 0, "YXZ");
+      // Torso lean rotates at the waist rather than at the ground. The head,
+      // neck and arms follow the same skeleton; no detached joints.
+      euler.set(torsoLean,torsoYaw,0,"YXZ");
       quat.setFromEuler(euler);
-      scl.set(bw, 1, bz);
-      partMat.compose(pos, quat, scl);
-      tParent.multiplyMatrices(rootMat, partMat);
+      upperOffset.copy(upperPivot).applyQuaternion(quat).negate().add(upperPivot);
+      scl.set(1,1,1);partMat.compose(upperOffset,quat,scl);
+      upperPose.multiplyMatrices(rootMat,partMat);
+      shapeScale.makeScale(bw,1,bz);tParent.multiplyMatrices(upperPose,shapeScale);
 
       if (p.torsoKind === "man") setMat(torsosMen, i, tParent);
       else if (p.torsoKind === "shirt") setMat(torsosShirt, i, tParent);
@@ -1715,7 +1763,7 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
 
       // Tailoring layers
       if (p.coatTailLen > 0) {
-        setLocal(coatTails, i, tParent, 0, 3.44 * (1 - p.coatTailLen), 0, 0, 0, 0, 1, p.coatTailLen, 1);
+        setLocal(coatTails, i, tParent, 0, 3.44 * (1 - p.coatTailLen), 0, 0, 0, 0, 1, p.coatTailLen, 1, fabric);
       }
       if (p.hasLapels) {
         setMat(lapels, i, tParent);
@@ -1732,40 +1780,43 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
         }
       }
       if (p.overallsColor) setMat(overallsBibs, i, tParent);
-      if (p.shawlColor) setMat(shawls, i, tParent);
+      if (p.shawlColor) setMat(shawls, i, tParent, fabric);
 
       // Skirts
-      if (p.skirtKind === "full") setMat(skirtsFull, i, tParent);
-      else if (p.skirtKind === "bustle") setMat(skirtsBustle, i, tParent);
-      else if (p.skirtKind === "mid") setMat(skirtsMid, i, tParent);
-      else if (p.skirtKind === "short") setMat(skirtsShort, i, tParent);
+      if (p.skirtKind === "full") setMat(skirtsFull, i, tParent, fabric);
+      else if (p.skirtKind === "bustle") setMat(skirtsBustle, i, tParent, fabric);
+      else if (p.skirtKind === "mid") setMat(skirtsMid, i, tParent, fabric);
+      else if (p.skirtKind === "short") setMat(skirtsShort, i, tParent, fabric);
 
       // Arms & Hands
       const shoulderX = (p.torsoKind === "woman" ? 0.45 : p.torsoKind === "shirt" ? 0.50 : 0.54) * bw;
-      const armFlare = hasSkirt ? 0.16 : 0.08;
+      const armFlare = hasSkirt ? 0.11 : 0.045;
       const armBuild = bw * (p.role === "woman" || child ? 0.84 : 0.96);
       setArmChain(i, -1, -shoulderX, 4.48, uArmRxL, uArmRyL, -armFlare + uArmRzL, elbowRxL, armBuild, uArmsL, fArmsL, handsL, puffsL, p.puffSleeve);
       setArmChain(i, 1, shoulderX, 4.48, uArmRxR, uArmRyR, armFlare + uArmRzR, elbowRxR, armBuild, uArmsR, fArmsR, handsR, puffsR, p.puffSleeve);
 
       // Head matrix (shared by skull, eyes, brows, mouth, beard, hair, and hat)
-      const headS = child ? 1.18 : 1.0;
+      const headS = child ? 1.13 : .98;
       pos.set(0, 4.95, 0.035);
-      euler.set(headPitch, torsoYaw + headYaw, headRoll, "YXZ");
+      euler.set(headPitch, headYaw, headRoll, "YXZ");
       quat.setFromEuler(euler);
-      scl.set(headS, headS, headS);
+      scl.set(headS*p.headWidth,headS*p.headHeight,headS*p.headDepth);
       partMat.compose(pos, quat, scl);
-      headMat.multiplyMatrices(rootMat, partMat);
+      headMat.multiplyMatrices(upperPose, partMat);
 
-      setMat(heads, i, headMat);
-      setMat(eyeWhites, i, headMat);
-      setMat(irises, i, headMat);
-      setMat(brows, i, headMat);
-      setMat(mouths, i, headMat);
+      const jaw=p.beard?expression.jaw*.5:expression.jaw;
+      setMat(heads, i, headMat,[expression.smile,jaw]);
+      setMat(eyeWhites, i, headMat,[expression.blink]);
+      setMat(eyelids, i, headMat,[expression.blink]);
+      const open=1-expression.blink;
+      setMat(irises, i, headMat,[expression.blink,expression.gazeX*open,expression.gazeY*open]);
+      setMat(brows, i, headMat,[expression.brow]);
+      setMat(mouths, i, headMat,[expression.smile,jaw]);
       if (p.beard) setMat(beards, i, headMat);
 
       if (p.showHair) {
         const tucked = p.hatStyle === "bonnet" || p.hatStyle === "cloche";
-        if (tucked) setLocal(hairBases, i, headMat, 0, -0.02, -0.04, 0, 0, 0, 0.85, 0.90, 0.88);
+        if (tucked) setLocal(hairBases, i, headMat, 0, -0.01, -0.015, 0, 0, 0, 0.98, 0.97, 0.98);
         else setMat(hairBases, i, headMat);
         if (p.hairStyle === "bun" && !tucked) setMat(hairBuns, i, headMat);
         else if (p.hairStyle === "bob" && !tucked) setMat(hairBobs, i, headMat);
@@ -1815,11 +1866,13 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
         part.meshHi.count = part.hiN;
         part.meshHi.instanceMatrix.needsUpdate = true;
         if (part.meshHi.instanceColor) part.meshHi.instanceColor.needsUpdate = true;
+        if(part.meshHi.morphTexture)part.meshHi.morphTexture.needsUpdate=true;
       }
       if (part.meshLo) {
         part.meshLo.count = part.loN;
         part.meshLo.instanceMatrix.needsUpdate = true;
         if (part.meshLo.instanceColor) part.meshLo.instanceColor.needsUpdate = true;
+        if(part.meshLo.morphTexture)part.meshLo.morphTexture.needsUpdate=true;
       }
     }
   };
