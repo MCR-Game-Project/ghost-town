@@ -1520,6 +1520,19 @@ function mountTown(builtYear, sliderYear = builtYear, source = "user") {
       building.notes = (building.notes || "") + " Detailed storefront rendering uses available dimensions and façade records; undocumented finishes, windows, joinery and interior displays are interpretive, not historical evidence.";
     }
   }
+ // Close-up storefront stops derive from the recorded frontage orientation.
+ const shopTrades=[["bread","Bakery window"],["drug","Drugstore window"],["cloth","Dry goods window"],["hardware","Hardware window"],["hats","Millinery window"],["grocery","Grocery window"],["bank","Bank interior"]];
+ const facingAngles={"+z":0,"-z":Math.PI,"+x":Math.PI/2,"-x":-Math.PI/2};
+ for(const [trade,label] of shopTrades){
+   const candidates=data.buildings.filter(b=>commercialProfile(b,sliderYear)?.trade===trade&&b.z< -185&&b.z> -300&&b.x>-850&&b.x<450).sort((a,b)=>Math.abs(a.x+200)-Math.abs(b.x+200));
+   for(const b of candidates){
+     const angle=(facingAngles[b.facing]??0)+(b.rotation||0)*Math.PI/180,fx=Math.sin(angle),fz=Math.cos(angle),sx=Math.cos(angle),sz=-Math.sin(angle);
+     const side=b.width/4,dist=b.depth/2+10;
+     const x=b.x+fx*dist+sx*side,z=b.z+fz*dist+sz*side;
+     if(data.buildings.some(o=>o!==b&&Math.abs(o.x-x)<o.width*.48&&Math.abs(o.z-z)<o.depth*.48))continue;
+     data.places.push({id:"shop-"+trade,name:label+" · "+b.name,x,z,look:[b.x+fx*b.depth/2+sx*side,b.z+fz*b.depth/2+sz*side]});break;
+   }
+ }
   const architecturalDestinations = [["residential","Residential architecture"],["worship","Church architecture"],["institution","School / civic architecture"],["industrial","Industrial architecture"],["utility","Utility architecture"]];
   const angles = {"+z":0,"-z":Math.PI,"+x":Math.PI/2,"-x":-Math.PI/2};
   for (const [family,label] of architecturalDestinations) {
@@ -1788,7 +1801,11 @@ async function main() {
     syncHint();
   });
 
-  goToPlace(town.places[0]);
+  const initialPlace = town.places.find(place => place.id === params.get("place")) || town.places[0];
+  if (initialPlace) {
+    select.value = initialPlace.id;
+    goToPlace(initialPlace);
+  }
   document.getElementById("status").hidden = true;
   loadPhotoIndex();
   bindPhotoViewer();

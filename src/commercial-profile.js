@@ -6,8 +6,8 @@ const finite=(v)=>typeof v==="number"&&Number.isFinite(v);
 const datedYear=v=>{const m=String(v??"").match(/\b(18\d{2}|19\d{2}|20\d{2})s?\b/);return m?Number(m[1]):null;};
 const cap=(n,min,max)=>Math.min(max,Math.max(min,Math.round(n)));
 const hash=(s)=>{let h=2166136261;for(const c of String(s))h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0;};
-const tradeFor=b=>{
-  const t=[b.use,b.name,b.sign].filter(Boolean).join(" ").toLowerCase();
+const classifyTrade=t=>{
+  t=String(t||"").toLowerCase();
   if(/vacant|empty|unknown|former/.test(t))return "closed";
   if(/bank|savings|credit union/.test(t))return "bank";
   if(/hotel|boarding|lodging|inn\b/.test(t))return "hotel";
@@ -23,6 +23,8 @@ const tradeFor=b=>{
   if(/post office|newspaper|printing|office|insurance/.test(t))return "office";
   return "generic";
 };
+// Recorded use takes precedence over a building name that may mention a later tenant.
+const tradeFor=b=>{const recorded=classifyTrade(b.use);return recorded!=="generic"?recorded:classifyTrade([b.name,b.sign].filter(Boolean).join(" "));};
 const interiors={bank:"coleBank",hotel:"blockHotel",drug:"blockDrug",bread:"blockBakery",barber:"blockBarber",hats:"blockHats",cloth:"blockDry",furniture:"blockFurniture",hardware:"blockHardware"};
 const palette=["#514c40","#465249","#736758","#53352c","#575141","#695b41","#647064","#3c443c","#614731","#594a3e"];
 export function commercialProfile(b,sceneYear){
@@ -48,5 +50,5 @@ export function commercialProfile(b,sceneYear){
   const finish=f.trimColor|| (style==="modern"?"#777b79":palette[hash(b.id||b.name||b.use)%palette.length]);
   const suggested={bays,upperBays,arches:style==="historic"&&!frame?"segmental":"flat",door:"right",cornice:style==="historic"&&!frame?"corbel":"plain",floorH,storefront:style==="modern"?"plate":frame?"wood":"iron"};
   // Do not infer side windows on a recorded party wall or invent opening counts.
-  return {style,trade,backKey:style==="modern"?null:interiors[trade]||null,finish,frame,facade:{...suggested,...f},estimated:!f.photoMatch,sourcePriority:f.photoMatch?"photograph":"recorded dimensions + architectural defaults"};
+  return {style,trade,sceneYear:sceneYear||1880,backKey:style==="modern"?null:interiors[trade]||null,finish,frame,facade:{...suggested,...f},estimated:!f.photoMatch,sourcePriority:f.photoMatch?"photograph":"recorded dimensions + architectural defaults"};
 }

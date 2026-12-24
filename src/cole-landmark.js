@@ -1,3 +1,4 @@
+import {reflectiveGlass,displayMaterials,addDisplay} from "./storefront-interior.js";
 // Cole Block, c.1900 — separate landmark mesh construction.
 // Plan, bay counts, cornice, stair and signage come from the existing
 // centennial-photo-derived plat. Joinery, merchandise and colors are interpretive.
@@ -22,10 +23,8 @@ export function addColeLandmark(b, wallH, api) {
   const cloths=["#857459","#a09277","#68544c","#514f3e","#b5a38d"].map(color=>new THREE.MeshStandardMaterial({color,roughness:1,side:THREE.DoubleSide}));
   const goods=["#746241","#9b8260","#b6ac85","#683d2b","#4d5a43","#88735f"].map(color=>new THREE.MeshStandardMaterial({color,roughness:.90}));
   const brass=mats.doorBrass;
-  const glass=new THREE.MeshStandardMaterial({color:"#bac9ce",transparent:true,opacity:.13,depthWrite:false,roughness:.17,metalness:.67,envMapIntensity:1.0,side:THREE.DoubleSide});
-  // True glass is a separate plane so the interior is visible through it
-  // and does not produce an opaque shadow. Reflections change with viewpoint.
-  glass.customProgramCacheKey=()=>"cole-glass-1";
+  const glass=reflectiveGlass();
+  const displayMats=displayMaterials(mats);
   const panes=[];
   const interiorBack=(name)=>new THREE.MeshStandardMaterial({map:photoSurface(name)?.map||null,color:photoSurface(name)?"#bdb0a1":"#6c5b43",roughness:.95});
   const bankBack=interiorBack("coleBank"),shopBack=interiorBack("coleShop");
@@ -172,24 +171,8 @@ export function addColeLandmark(b, wallH, api) {
       rect(frame,false,x,5.1,fz,.10,5.05,.17);
       clearPane(false,x-w*.235,5.02,fz-.03,w*.44,4.83);
       clearPane(false,x+w*.235,5.02,fz-.03,w*.44,4.83);
-      // Window ledge / actual display counter; different geometry per bay.
-      rect(oak,false,x,2.76,-1.20,w-.50,.15,1.45);
-      if(bank){
-        rect(oak,false,x,3.15,-3.9,w-.55,.90,.76);
-        rect(brass,false,x,3.75,-3.9,w-.55,.07,.85);
-        for(let q=0;q<6;q++)rod(brass,false,l+.45+q*(w-.9)/5,4.42,-3.65,.025,1.35);
-      }else{
-        for(let k=0;k<4;k++){
-          const xx=l+.66+k*(w-1.32)/3,base=2.85;
-          const variant=(i*5+k*3)%6,m=goods[variant],h=.33+((i+k)%4)*.13;
-          if(variant%3===0){rod(m,false,xx,base+h/2,-1.18,.19,h);rod(brass,false,xx,base+h+.025,-1.18,.20,.04);}
-          else rect(m,false,xx,base+h/2,-1.16,.43,h,.38);
-        }
-        for(let k=0;k<2;k++){
-          const yy=3.4+k*1.2;rect(oak,false,x,yy,-3.2,w-.65,.08,.75);
-          for(let j=0;j<4;j++)rect(goods[(i+j+k)%6],false,l+.55+j*(w-1.1)/3,yy+.30,-3.15,.44,.48,.42);
-        }
-      }
+      addDisplay({rect,cylinder:(m,side,x,y,z,r,h,top=r)=>{const g=new THREE.CylinderGeometry(top,r,h,10);g.translate(x,y,z);finish(m,g,side);},ball:(m,side,x,y,z,r,scale=[1,1,1])=>{const g=new THREE.SphereGeometry(r,10,7);g.scale(...scale);g.translate(x,y,z);finish(m,g,side);}},displayMats,{x,width:w-.55,depth:5.5,trade:bank?"bank":"grocery",year:1900,seed:b.id,bay:i,side:false});
+
     }
   }
   // Batch all coplanar lights into one draw call (they do not overlap).
