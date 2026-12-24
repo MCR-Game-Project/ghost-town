@@ -1,3 +1,4 @@
+import {architecturalRelief} from "./surface-relief.js";
 import * as THREE from "three";
 import { keepTexture } from "./dispose-town.js";
 
@@ -70,23 +71,16 @@ function photoTile(image, x, y, kind, cols=2, rows=2) {
     const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=12;keepTexture(map);return {map};
   }
   const pixels = ctx.getImageData(0,0,size,size);
-  const height = new Float32Array(size*size);
-  const rough = new Float32Array(size*size);
-  for (let i=0;i<height.length;i++) {
-    const r=pixels.data[i*4]/255,g=pixels.data[i*4+1]/255,b=pixels.data[i*4+2]/255;
-    const l=r*.2126+g*.7152+b*.0722;
-    height[i]=kind==="brick"?l*.22+(Math.max(r,g,b)-Math.min(r,g,b))*.95:l*.68;
-    rough[i]= kind==="wood" ? .84+l*.10 : .86+l*.13;
-  }
+  const {height,rough}=architecturalRelief(pixels.data,size,size,kind);
   const map = new THREE.CanvasTexture(c);
   map.colorSpace=THREE.SRGBColorSpace;
   map.wrapS=map.wrapT=THREE.RepeatWrapping;
   map.anisotropy=16;
-  const result={map,normalMap:normalsFromHeight(height,size,size,kind==="brick"?4.0:2.7),roughnessMap:roughnessFrom(rough,size,size)};
+  const result={map,normalMap:normalsFromHeight(height,size,size,kind==="brick"?4.6:kind==="wood"?3.6:kind==="stone"?3.4:2.7),roughnessMap:roughnessFrom(rough,size,size)};
   for(const texture of Object.values(result))keepTexture(texture);
   return result;
 }
-export async function loadPhotographicSurfaces(baseUrl = "./") {
+export async function loadPhotographicSurfaces(baseUrl = "./", only = null) {
   const image = src => new Promise((resolve,reject)=>{
     const im = new Image(); im.onload=()=>resolve(im); im.onerror=reject; im.src=src;
   });
@@ -99,8 +93,10 @@ export async function loadPhotographicSurfaces(baseUrl = "./") {
     [`${baseUrl}visuals/block-interiors.webp`, [["blockDry",0,0,"display"],["blockHats",1,0,"display"],["blockDrug",2,0,"display"],["blockBakery",3,0,"display"],["blockBarber",0,1,"display"],["blockHardware",1,1,"display"],["blockFurniture",2,1,"display"],["blockHotel",3,1,"display"]],4,2]
   ];
   await Promise.allSettled(groups.map(async ([url, tiles,cols=2,rows=2])=>{
+    const selected=only?tiles.filter(([name])=>only.includes(name)):tiles;
+    if(!selected.length)return;
     const img=await image(url);
-    for(const [name,x,y,kind] of tiles)photographic[name]=photoTile(img,x,y,kind,cols,rows);
+    for(const [name,x,y,kind] of selected)if(!photographic[name])photographic[name]=photoTile(img,x,y,kind,cols,rows);
   }));
   return Object.keys(photographic).length;
 }
@@ -1218,7 +1214,7 @@ export function makeMaterials(year=1900) {
       // at glancing angles. Curtains / shades are photo-based surface detail,
       // not invented navigable rooms. Appearance varies per facade.
       const roomMap=photoSurface("windowRoom")?.map;
-      const mat=std({color:"#242a29",roughness:.32,metalness:.20,envMapIntensity:.36,uvFeet:{u:8,v:8}});
+      const mat=std({color:"#242a29",roughness:.29,metalness:.02,envMapIntensity:.60,uvFeet:{u:8,v:8}});
       mat.onBeforeCompile=shader=>{
         const head="#include <common>",uv="#define USE_UV\n"+head+"\nvarying vec3 vWindowPos;";
         if(roomMap)shader.uniforms.uWindowRoom={value:roomMap};
@@ -1235,14 +1231,14 @@ export function makeMaterials(year=1900) {
             float shade=step(.84,variation)*smoothstep(.59,.62,dp.y);
             interior=mix(interior,vec3(.12,.108,.088),shade*.73);
             float facing=abs(dot(normalize(vNormal),normalize(vViewPosition)));
-            float fresnel=.07+.30*pow(1.-clamp(facing,0.,1.),3.);
+            float fresnel=.045+.49*pow(1.-clamp(facing,0.,1.),5.);
             vec3 reflected=mix(vec3(.065,.085,.10),vec3(.22,.32,.42),smoothstep(.28,.95,dp.y));
             float edge=smoothstep(0.,.07,min(min(dp.x,1.-dp.x),min(dp.y,1.-dp.y)));
             diffuseColor.rgb=mix(interior,reflected,fresnel)*mix(.47,1.,edge);`)
           .replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
             roughnessFactor=mix(.40,.19,smoothstep(.3,.98,clamp(vUv.y,0.,1.)));`);
       };
-      mat.customProgramCacheKey=()=>"architectural-glass-5-"+Boolean(roomMap);
+      mat.customProgramCacheKey=()=>"architectural-glass-6-"+Boolean(roomMap);
       return mat;
     })(),
     glassShop: shopPane(false),

@@ -115,3 +115,13 @@ assert(animation.update(1000));assert(animation.update(2400));animation.finish()
 assert.equal(incoming.get(test.id).group.parent,animated);
 console.log("PASS generated building construction transition");
 disposeObjects(animated.children);
+
+// Generated architectural forms are part of the actual town renderer, not just the detail workshop.
+const ornamentBase={...base,id:"independent-ornament-town",x:0,z:0,porch:false,plan:"gable-front"};
+const ornamentPlain=geom([ornamentBase],1900);
+const ornamentDetailed=geom([{...ornamentBase,facade:{ornament:{bay:true,turret:true,gableTrim:true}}}],1900);
+assert(ornamentDetailed.faces>ornamentPlain.faces+500,"detailed geometry must increase real mesh detail");
+const porchPlain=geom([{...ornamentBase,porch:true}],1900);
+const porchRounded=geom([{...ornamentBase,porch:true,facade:{ornament:{porchStyle:"rounded",gableTrim:true}}}],1900);
+assert(porchRounded.faces>porchPlain.faces,"rounded porch and gable trim must be rendered");
+console.log("PASS actual town renderer ornamental bay, turret, gable and rounded porch");
