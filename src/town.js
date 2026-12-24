@@ -1,3 +1,4 @@
+import {streetSurface,junctionRanges,streetEdgeRuns,roadGeometry,streetMaterial} from "./streetscape.js";
 import {addOrnamentalPorch,addCantedBay,addGableTrim} from "./ornamental-architecture.js";
 import {architecturalProfile} from "./architecture-profile.js";
 import {addArchitecturalEnvelope} from "./architectural-envelope.js";
@@ -7817,47 +7818,47 @@ float sNoise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); f=f*f*(3.0-2.0*f);
     addPart(mat, geo);
   };
 
+  // Roads render with foot-scale wear and subtle crown, independent of the
+  // architectural generator. Bushnell-specific dates remain above.
+  const roadMats = new Map();
+  const roadMatFor = (surface) => {
+    if(!roadMats.has(surface))roadMats.set(surface,streetMaterial(surface,photoSurface(surface==="gravel"?"dirt":surface)));
+    return roadMats.get(surface);
+  };
+  const roadStrip = (street,from,to,width,y,surface) => {
+    if(to-from<.5||width<1)return;
+    addPart(roadMatFor(surface),roadGeometry(street,from,to,width,y,surface,junctionRanges(street,data.streets)));
+  };
   for (const street of data.streets) {
     if (street.points) {
-      // Town streets drawn as lines are black-topped with the rest; country roads stay dirt.
       const townStreet = /Street|Drive|Lane|Avenue|Boulevard/.test(street.name);
-      addPolylineStreet(street, blacktopAll && townStreet ? blacktop : mats.street, scene);
+      const chosen=streetSurface(street,blacktopAll&&townStreet?"asphalt":"dirt",groundYear);
+      addPolylineStreet(street,chosen==="asphalt"?blacktop:chosen==="brick"?brickPave:chosen==="concrete"?concretePave:mats.street,scene);
       continue;
     }
-    const len = street.to - street.from;
     const spans = pavedSpans(street.name);
-    if (blacktopAll || spans.length === 0 || spans.some((sp) => sp.from > street.from || sp.to < street.to)) {
-      // Base surface: dirt, or black-top once the W.P.A. work is done.
-      if (blacktopAll) {
-        flatStrip(blacktop, street.axis, street.from, street.to, street.at, street.width - 2, 0.06);
-      } else {
-        const geo =
-          street.axis === "x"
-            ? new THREE.PlaneGeometry(len, street.width)
-            : new THREE.PlaneGeometry(street.width, len);
-        const mesh = new THREE.Mesh(geo, street.axis === "x" ? mats.street : mats.streetCross);
-        mesh.rotation.x = -Math.PI / 2;
-        if (street.axis === "x") mesh.position.set((street.from + street.to) / 2, 0.05, street.at);
-        else mesh.position.set(street.at, 0.05, (street.from + street.to) / 2);
-        mesh.receiveShadow = true;
-        scene.add(mesh);
-      }
-    }
-    // The 1970 stop keeps its own photo-matched paving on East Main, Hurst, and North Crafford.
+    const baseSurface=streetSurface(street,blacktopAll || (modernPaved && street.name==="East Main Street")?"asphalt":"dirt",groundYear);
+    roadStrip(street,street.from,street.to,street.width-(baseSurface==="asphalt"?2:0),0.05,baseSurface);
+    // Explicit records take precedence over the town-specific estimated district.
+    const recorded=Boolean(street.surface || street.surfaceHistory?.some(r=>r.year<=groundYear));
     for (const span of spans) {
       const from = Math.max(street.from, span.from);
       const to = Math.min(street.to, span.to);
       if (to <= from) continue;
-      const margin = street.width >= 70 ? 10 : 12;
+      const margin = street.width >= 70 ? 10 : Math.min(12,street.width*.22);
       const carriage = street.width - margin * 2;
-      flatStrip(pavedMat, street.axis, from, to, street.at, carriage, 0.1);
+      const surface=streetSurface(street,walkEra === "brick" ? "brick" : "concrete",groundYear);
+      if((modernPaved&&street.name==="East Main Street")||recorded&&(surface==="dirt"||surface==="gravel"))continue;
+      roadStrip(street,from,to,carriage,.10,surface);
+      const runs=streetEdgeRuns(from,to,junctionRanges(street,data.streets));
       for (const side of [-1, 1]) {
         const edge = street.at + side * (carriage / 2 + 0.35);
-        flatStrip(curbMat, street.axis, from, to, edge, 0.7, 0.42, 0.42);
         const rowMid = street.at + side * (carriage / 2 + 0.7 + (margin - 0.7) / 2);
-        // Business blocks get a walk to the lot line; the rest keep a grass parkway.
-        if (span.business) flatStrip(walkMat, street.axis, from, to, rowMid, margin - 0.7, 0.2);
-        else flatStrip(parkwayMat, street.axis, from, to, rowMid, margin - 0.7, 0.09);
+        for(const [a,b] of runs){
+          flatStrip(curbMat,street.axis,a,b,edge,.7,.42,.42);
+          if(span.business) flatStrip(walkMat,street.axis,a,b,rowMid,margin-.7,.24,.16);
+          else flatStrip(parkwayMat,street.axis,a,b,rowMid,margin-.7,.09);
+        }
       }
     }
   }
@@ -8222,12 +8223,12 @@ float sNoise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); f=f*f*(3.0-2.0*f);
       for (const cross of northSouth) {
         if (cross.at < road.from || cross.at > road.to) continue;
         if (road.at < cross.from || road.at > cross.to) continue;
-        const across = new THREE.BoxGeometry(11, 0.16, road.width * 0.62);
-        scaleBoxUVs(across, 11, 0.16, road.width * 0.62, mats.plank);
-        across.translate(cross.at, 0.12, road.at);
-        const along = new THREE.BoxGeometry(cross.width * 0.62, 0.16, 11);
-        scaleBoxUVs(along, cross.width * 0.62, 0.16, 11, mats.plank);
-        along.translate(cross.at, 0.15, road.at);
+        const across = new THREE.BoxGeometry(5.0, 0.09, road.width * 0.92);
+        scaleBoxUVs(across, 5.0, 0.09, road.width * 0.92, mats.plank);
+        across.translate(cross.at-cross.width/2-2.5, 0.075, road.at);
+        const along = new THREE.BoxGeometry(cross.width * 0.92, 0.09, 5.0);
+        scaleBoxUVs(along, cross.width * 0.92, 0.09, 5.0, mats.plank);
+        along.translate(cross.at, 0.075, road.at-road.width/2-2.5);
         crossingParts.push(across, along);
       }
     }
@@ -8409,18 +8410,6 @@ float sNoise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); f=f*f*(3.0-2.0*f);
     const len = Math.abs(street.to - street.from);
     const mid = (street.from + street.to) / 2;
     const along = (t) => (street.axis === "x" ? [street.from + t * (street.to - street.from), street.at] : [street.at, street.from + t * (street.to - street.from)]);
-    if (opt.ruts) {
-      for (const side of [-1, 1]) {
-        const geo = street.axis === "x" ? new THREE.PlaneGeometry(len * 0.92, 1.3) : new THREE.PlaneGeometry(1.3, len * 0.92);
-        geo.rotateX(-Math.PI / 2);
-        const off = side * 4.2;
-        if (street.axis === "x") geo.translate(mid, 0.08, street.at + off);
-        else geo.translate(street.at + off, 0.08, mid);
-        const mesh = new THREE.Mesh(geo, mats.mud);
-        mesh.receiveShadow = true;
-        scene.add(mesh);
-      }
-    }
     if (opt.curb || opt.walk) {
       const stone = mats.stone.clone();
       stone.vertexColors = false;
@@ -8428,23 +8417,18 @@ float sNoise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); f=f*f*(3.0-2.0*f);
         const inset = opt.inset || 0;
         const curbOff = side * (street.width / 2 - inset + 0.4);
         const walkOff = side * (street.width / 2 - inset - 2.6);
-        if (opt.curb) {
-          const curb = new THREE.Mesh(
-            street.axis === "x" ? new THREE.BoxGeometry(len, 0.45, 0.7) : new THREE.BoxGeometry(0.7, 0.45, len),
-            stone,
-          );
-          curb.position.set(street.axis === "x" ? mid : street.at + curbOff, 0.28, street.axis === "x" ? street.at + curbOff : mid);
-          curb.castShadow = true;
-          scene.add(curb);
-        }
-        if (opt.walk) {
-          const walk = new THREE.Mesh(
-            street.axis === "x" ? new THREE.BoxGeometry(len, 0.12, 4.2) : new THREE.BoxGeometry(4.2, 0.12, len),
-            stone,
-          );
-          walk.position.set(street.axis === "x" ? mid : street.at + walkOff, 0.16, street.axis === "x" ? street.at + walkOff : mid);
-          walk.receiveShadow = true;
-          scene.add(walk);
+        for(const [a,b] of streetEdgeRuns(street.from,street.to,junctionRanges(street,data.streets))){
+          const l=b-a,m=(a+b)/2;
+          if(opt.curb){
+            const curb = new THREE.Mesh(street.axis==="x"?new THREE.BoxGeometry(l,.45,.7):new THREE.BoxGeometry(.7,.45,l),stone);
+            curb.position.set(street.axis==="x"?m:street.at+curbOff,.28,street.axis==="x"?street.at+curbOff:m);
+            curb.castShadow=true;curb.receiveShadow=true;scene.add(curb);
+          }
+          if(opt.walk){
+            const walk=new THREE.Mesh(street.axis==="x"?new THREE.BoxGeometry(l,.12,4.2):new THREE.BoxGeometry(4.2,.12,l),concreteWalk);
+            walk.position.set(street.axis==="x"?m:street.at+walkOff,.16,street.axis==="x"?street.at+walkOff:m);
+            walk.receiveShadow=true;scene.add(walk);
+          }
         }
       }
     }
@@ -8540,20 +8524,22 @@ float pNoise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); f=f*f*(3.0-2.0*f);
       for (const side of [-1, 1]) {
         const walkCenter = side * (half - walk / 2 + 2);
         const curbCenter = side * (half - walk - curb / 2 + 1.2);
-        strip(street.axis, mid, len, street.at + walkCenter, walk + 4, 0.22, 0.2, concrete);
-        strip(street.axis, mid, len, street.at + curbCenter, curb, 0.32, 0.46, concrete);
+        for(const [a,b] of streetEdgeRuns(from,to,junctionRanges(street,data.streets))){
+          strip(street.axis,(a+b)/2,b-a,street.at+walkCenter,walk+4,.22,.2,concreteWalk);
+          strip(street.axis,(a+b)/2,b-a,street.at+curbCenter,curb,.32,.46,concrete);
+        }
       }
       const road = Math.max(12, street.width - walk * 2 - 2);
-      strip(street.axis, mid, len, street.at, road, 0.16, 0.18, asphalt);
+      const surface=streetSurface(street,"asphalt",groundYear);
+      const mesh=new THREE.Mesh(roadGeometry(street,from,to,road,.25,surface,junctionRanges(street,data.streets)),roadMatFor(surface));
+      mesh.receiveShadow=true;scene.add(mesh);
     };
     if (eastMain) {
       paveRoad(eastMain, eastMain.from, eastMain.to);
-      const plainRoad = new THREE.MeshStandardMaterial({ color: "#6e7174", roughness: 0.95 });
-      const approach = new THREE.Mesh(new THREE.BoxGeometry(260, 0.8, 110), plainRoad);
-      approach.position.set(-350, 0.9, 155);
+      const approach = new THREE.Mesh(roadGeometry({axis:"x",at:155},-480,-220,110,.24,"asphalt",junctionRanges(eastMain,data.streets)),roadMatFor("asphalt"));
       approach.receiveShadow = true;
       const walk400 = new THREE.Mesh(new THREE.BoxGeometry(260, 0.35, 28), concrete);
-      walk400.position.set(-350, 1.15, 188);
+      walk400.position.set(-350, .33, 188);
       walk400.receiveShadow = true;
       scene.add(approach, walk400);
       const southWalk = new THREE.Mesh(new THREE.BoxGeometry(240, 0.32, 52), concrete);

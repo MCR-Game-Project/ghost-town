@@ -1,3 +1,5 @@
+import {createDaylightRig,createDaylightSky} from "./daylight.js";
+import {createContactLighting} from "./contact-lighting.js";
 import { architecturalProfile } from "./architecture-profile.js";
 import { commercialProfile } from "./commercial-profile.js";
 import { correctLandmarks } from "./historic-landmarks.js";
@@ -36,69 +38,16 @@ scene.background = new THREE.Color(0xb9d0e4);
 scene.fog = new THREE.FogExp2(0xb7c9d6, 0.00016);
 scene.environmentIntensity = 0.5;
 
-const sunDir = new THREE.Vector3(-0.78, 0.36, 0.5).normalize();
-const sky = new THREE.Mesh(
-  new THREE.SphereGeometry(16000, 32, 18),
-  new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    uniforms: {
-      top: { value: new THREE.Color("#2f6eae") },
-      horizon: { value: new THREE.Color("#d5e6f5") },
-      haze: { value: new THREE.Color("#b9d0e4") },
-      sunDir: { value: sunDir.clone() },
-    },
-    vertexShader: `
-      varying vec3 vDir;
-      void main() {
-        vDir = position;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: `
-      varying vec3 vDir;
-      uniform vec3 top;
-      uniform vec3 horizon;
-      uniform vec3 haze;
-      uniform vec3 sunDir;
-      void main() {
-        vec3 dir = normalize(vDir);
-        float h = clamp(dir.y * 0.9 + 0.02, 0.0, 1.0);
-        vec3 col = mix(haze, horizon, smoothstep(0.0, 0.16, h));
-        col = mix(col, top, pow(h, 0.72));
-        float land = smoothstep(0.04, -0.12, dir.y);
-        col = mix(col, vec3(0.62, 0.68, 0.48), land * 0.55);
-        float cloud = sin(dir.x * 7.0 + dir.z * 3.5) * sin(dir.z * 5.5 - dir.x * 2.2);
-        cloud = smoothstep(0.42, 0.9, cloud * 0.5 + 0.5);
-        cloud *= smoothstep(0.12, 0.4, h);
-        col = mix(col, vec3(0.97, 0.94, 0.88), cloud * 0.42);
-        float disc = pow(max(dot(dir, sunDir), 0.0), 220.0);
-        float glow = pow(max(dot(dir, sunDir), 0.0), 7.0);
-        col += vec3(1.0, 0.9, 0.62) * disc * 1.2;
-        col += vec3(1.0, 0.92, 0.75) * glow * 0.22;
-        gl_FragColor = vec4(col, 1.0);
-      }
-    `,
-  }),
-);
+const atmosphere=createDaylightSky();
+const sky=atmosphere.sky;
 scene.add(sky);
-
+let photoSky=null, photoEnvironment=null, proceduralEnvironment=null;
 const camera = new THREE.PerspectiveCamera(66, window.innerWidth / window.innerHeight, 0.25, 40000);
 camera.rotation.order = "YXZ";
 
-scene.add(new THREE.HemisphereLight(0xe0ecff, 0x8b7c61, 0.83));
-const fill = new THREE.DirectionalLight(0xd0e4ff, 0.18);
-fill.position.set(120, 80, -40);
-scene.add(fill);
-const sun = new THREE.DirectionalLight(0xffe7bb, 2.75);
-sun.castShadow = true;
-sun.shadow.mapSize.set(shot ? 4096 : 2048, shot ? 4096 : 2048);
-sun.shadow.camera.near = 8;
-sun.shadow.camera.far = 2200;
-sun.shadow.bias = -0.0002;
-sun.shadow.normalBias = 0.035;
-sun.shadow.radius = 2;
-scene.add(sun, sun.target);
+const daylight=createDaylightRig(scene,renderer,{quality:shot?"cinema":"balanced"});
+const contact=createContactLighting(renderer);
+let lightingQuality=shot?"cinema":"balanced";
 
 function bakeEnvironment() {
   const env = new THREE.Scene();
@@ -111,6 +60,8 @@ function bakeEnvironment() {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const map = pmrem.fromScene(env, 0.04).texture;
   pmrem.dispose();
+  proceduralEnvironment?.dispose();
+  proceduralEnvironment=map;
   scene.environment = map;
 }
 bakeEnvironment();
@@ -127,19 +78,30 @@ async function loadPhotographicSky() {
     const pmrem = new THREE.PMREMGenerator(renderer);
     const previous = scene.environment;
     try {
-      scene.environment = pmrem.fromEquirectangular(texture).texture;
+      photoEnvironment=pmrem.fromEquirectangular(texture).texture;
+      photoSky=texture;
+      scene.environment=photoEnvironment;
       scene.environmentIntensity = 0.65;
       scene.environmentRotation.y = Math.PI;
       scene.background = texture;
       scene.backgroundIntensity = 1.05;
       scene.backgroundRotation.y = Math.PI;
       sky.visible = false;
-      previous?.dispose();
+      if(previous!==proceduralEnvironment)previous?.dispose();
     } finally {
       pmrem.dispose();
     }
   } catch (error) {
     console.warn("Using procedural sky:", error);
+  }
+}
+
+function setLighting(name){
+  daylight.setPreset(name);atmosphere.setPreset(name);
+  if(name==="afternoon"&&photoSky){
+    scene.environment=photoEnvironment;scene.background=photoSky;scene.backgroundRotation.y=Math.PI;scene.environmentRotation.y=Math.PI;sky.visible=false;
+  }else{
+    scene.background=new THREE.Color(0xb9d0e4);scene.environmentRotation.y=0;sky.visible=true;bakeEnvironment();
   }
 }
 
@@ -269,15 +231,6 @@ function tryMove(nx, nz) {
   if (!blocked(player.x, nz)) player.z = nz;
 }
 
-function setShadow(size) {
-  const cam = sun.shadow.camera;
-  cam.left = -size;
-  cam.right = size;
-  cam.top = size;
-  cam.bottom = -size;
-  cam.updateProjectionMatrix();
-}
-
 const QUALITY = {
   fast: { dpr: 1, shadow: 1024, aniso: 2 },
   street: { dpr: 1.5, shadow: 2048, aniso: 8 },
@@ -291,9 +244,8 @@ function applyQuality(name) {
   const desired = name === "fine" ? Math.max(1.4, Math.min(native, q.dpr)) : Math.min(native, q.dpr);
   renderer.setPixelRatio(Math.min(desired, Math.sqrt(4300000 / (window.innerWidth * window.innerHeight))));
   renderer.setSize(window.innerWidth, window.innerHeight);
-  sun.shadow.mapSize.set(q.shadow, q.shadow);
-  sun.shadow.dispose();
-  sun.shadow.needsUpdate = true;
+  lightingQuality=name==="fine"?"cinema":name==="fast"?"fast":"balanced";
+  daylight.setQuality(lightingQuality);
   scene.traverse((obj) => {
     const list = obj.material ? (Array.isArray(obj.material) ? obj.material : [obj.material]) : [];
     for (const mat of list) {
@@ -1095,10 +1047,7 @@ function frame(now=performance.now()) {
     player.x = Math.max(REACH_X[0], Math.min(REACH_X[1], player.x));
     player.z = Math.max(REACH_Z[0], Math.min(REACH_Z[1], player.z));
     applyWalkCamera();
-    const feet = vPlat(player.x, 0, player.z);
-    sun.position.set(feet.x + 34, 170, feet.z - 387);
-    sun.target.position.copy(feet);
-    setShadow(220);
+
     describePlace();
     showBuilding();
   } else if (mode === "overview") {
@@ -1120,10 +1069,7 @@ function frame(now=performance.now()) {
     } else {
       orbit.update();
     }
-    const focus = orbit.target;
-    sun.position.set(focus.x - 420, 190, focus.z + 180);
-    sun.target.position.copy(focus);
-    setShadow(1200);
+
   }
   const compass = document.getElementById("compass");
   if (compass) {
@@ -1135,9 +1081,8 @@ function frame(now=performance.now()) {
     }
   }
   sky.position.copy(camera.position);
-  sky.material.uniforms.sunDir.value.copy(sun.position).sub(camera.position).normalize();
-  fill.position.set(sun.target.position.x + 160, sun.target.position.y + 90, sun.target.position.z - 50);
-  renderer.render(scene, camera);
+  daylight.position(camera,Math.max(5.55,camera.position.y),mode==="overview"?orbit.target:null);
+  contact.render(scene,camera,{quality:lightingQuality,altitude:camera.position.y,enabled:mode!=="overview"});
 }
 
 window.addEventListener("resize", () => {
@@ -1826,6 +1771,8 @@ async function main() {
   const quality = document.getElementById("quality");
   quality.value = shot ? "fine" : "street";
   quality.addEventListener("change", () => applyQuality(quality.value));
+  const light=document.getElementById("daylight");
+  light.addEventListener("change",()=>setLighting(light.value));
   // Open at ?year=, else the town's startYear (bushnell-years.json), else its earliest year. Never year 0.
   const yearsData = await yearsPromise.catch(() => null);
   const sliderYear = resolveStartYear(params.get("year"), yearsData);

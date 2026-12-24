@@ -74,9 +74,9 @@ export function addNaturalTrees(trees,scene,trunkMaterial,pioneer,colliders){
 export function addFoundationShadows(colliders,scene){
  const geo=new THREE.PlaneGeometry(1,1);
  const mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,uniforms:{},vertexShader:`
- varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}
+ varying vec2 vUv;varying vec2 vSize;void main(){vUv=uv;vSize=vec2(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz));gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}
  `,fragmentShader:`
- varying vec2 vUv;void main(){vec2 q=abs(vUv-.5)*2.;float v=max(q.x,q.y);float a=(1.-smoothstep(.75,1.,v))*.19;gl_FragColor=vec4(.11,.085,.057,a);}
+ varying vec2 vUv;varying vec2 vSize;void main(){vec2 q=abs(vUv-.5)*vSize-(vSize*.5-2.5);float outside=length(max(q,0.));float a=(1.-smoothstep(0.,2.5,outside))*.21;gl_FragColor=vec4(.09,.065,.043,a);}
  `});
  const mesh=new THREE.InstancedMesh(geo,mat,colliders.length),d=new THREE.Object3D();
  colliders.forEach((b,i)=>{d.position.set((b.minX+b.maxX)/2,.035,(b.minZ+b.maxZ)/2);d.rotation.set(-Math.PI/2,0,0);d.scale.set(b.maxX-b.minX+5,b.maxZ-b.minZ+5,1);d.updateMatrix();mesh.setMatrixAt(i,d.matrix);});
