@@ -157,160 +157,117 @@ export function buildLoft(rings, radialSegs = 24, options = {}) {
 // Includes brow ridge, recessed eye sockets, defined nose bridge/tip + under-nose shadow,
 // cheekbone fullness, jaw/chin taper, lip contour, ears, and soft facial AO.
 export function makeHeadGeo(lod = "hi") {
-  const geo = new THREE.SphereGeometry(1, segs(lod, 26, 8), segs(lod, 20, 6));
-  const pos = geo.getAttribute("position");
-  const colors = new Float32Array(pos.count * 3);
-
-  for (let i = 0; i < pos.count; i++) {
-    const vx = pos.getX(i);
-    const vy = pos.getY(i);
-    const vz = pos.getZ(i);
-
-    let x = vx * 0.295;
-    let y = vy * 0.385;
-    let z = vz * 0.335;
-    let shade = 1.0;
-    let blush = 0.0;
-
-    if (vy < 0) {
-      const t = -vy;
-      x *= 1 - 0.30 * Math.pow(t, 1.35);
-      if (vz > 0) {
-        const chin = Math.exp(-(vx * vx * 6.0 + Math.pow((vy + 0.68) * 3.0, 2)));
-        z += 0.048 * chin;
-      }
-      if (vy < -0.50) shade *= 0.82;
-    }
-
-    // Cheekbones & warm mid-face blush
-    if (vz > 0.12) {
-      const cheek = Math.exp(-(Math.pow((Math.abs(vx) - 0.50) * 3.1, 2) + Math.pow((vy + 0.04) * 3.6, 2)));
-      z += 0.022 * cheek;
-      blush = cheek;
-    }
-
-    // Recessed eye sockets with clear orbital AO
-    if (vz > 0.32) {
-      const sock = Math.exp(-(Math.pow((Math.abs(vx) - 0.34) * 4.6, 2) + Math.pow((vy - 0.06) * 5.8, 2)));
-      z -= 0.034 * sock;
-      shade *= 1 - 0.22 * sock;
-    }
-
-    // Brow ridge catchlight
-    if (vz > 0.38) {
-      const brow = Math.exp(-(Math.pow(vx * 1.85, 2) + Math.pow((vy - 0.22) * 6.0, 2)));
-      z += 0.026 * brow;
-      shade *= 1 + 0.03 * brow;
-    }
-
-    // Defined nose bridge, tip, and under-nose philtrum shadow
-    if (vz > 0.42 && Math.abs(vx) < 0.30) {
-      const noseX = Math.exp(-Math.pow(vx / 0.12, 2));
-      const noseY = Math.exp(-Math.pow((vy + 0.04) / 0.17, 2));
-      const tip = Math.exp(-Math.pow((vy + 0.12) / 0.085, 2));
-      const nose = noseX * (0.76 * noseY + 0.52 * tip);
-      z += 0.104 * nose;
-      const underNose = noseX * Math.exp(-Math.pow((vy + 0.23) / 0.065, 2));
-      shade *= 1 - 0.22 * underNose;
-    }
-
-    // Mouth crease + lower-lip shadow
-    if (vz > 0.42 && Math.abs(vx) < 0.34) {
-      const mouthLine = Math.exp(-(Math.pow(vx * 4.2, 2) + Math.pow((vy + 0.36) * 12.0, 2)));
-      z -= 0.016 * mouthLine;
-      shade *= 1 - 0.14 * mouthLine;
-      const underLip = Math.exp(-(Math.pow(vx * 5.0, 2) + Math.pow((vy + 0.48) * 10.0, 2)));
-      shade *= 1 - 0.12 * underLip;
-    }
-
-    // Ears
-    if (Math.abs(vx) > 0.78 && vy > -0.25 && vy < 0.22 && vz > -0.28 && vz < 0.16) {
-      const ear = Math.exp(-(Math.pow((vy + 0.02) * 4.8, 2) + Math.pow((vz + 0.06) * 5.8, 2)));
-      x += Math.sign(vx) * 0.038 * ear;
-      shade *= 1 - 0.10 * ear;
-      blush = Math.max(blush, ear * 0.65);
-    }
-
-    pos.setXYZ(i, x, y + 0.38, z);
-    colors[i * 3] = Math.min(1.04, shade * (1 + 0.045 * blush));
-    colors[i * 3 + 1] = shade * (1 - 0.025 * blush);
-    colors[i * 3 + 2] = shade * (1 - 0.040 * blush);
+  const high=lod!=="lo";
+  const geo = new THREE.SphereGeometry(1, high?64:16, high?48:12);
+  const pos=geo.getAttribute("position"),colors=new Float32Array(pos.count*3);
+  const gauss=(x,y,sx,sy)=>Math.exp(-((x/sx)**2+(y/sy)**2));
+  for(let i=0;i<pos.count;i++){
+    const vx=pos.getX(i),vy=pos.getY(i),vz=pos.getZ(i),front=smoothstep(.10,.72,vz);
+    // Adult skull, flatter forehead and cheeks, stronger mandibular silhouette.
+    let x=vx*.279*(1-.19*Math.max(0,-vy)**1.3);
+    let y=vy*.378+.379;
+    let z=vz*.315-(1-front)*.015;
+    const jaw=gauss(Math.abs(vx)-.58,vy+.56,.34,.30)*front;
+    x*=1+jaw*.075;
+    const cheek=gauss(Math.abs(vx)-.43,vy+.07,.28,.25)*front;
+    const socket=gauss(Math.abs(vx)-.36,vy-.055,.22,.17)*front;
+    const brow=gauss(Math.abs(vx)-.34,vy-.235,.29,.115)*front;
+    const noseBridge=gauss(vx,vy-.075,.115,.32)*front;
+    const noseTip=gauss(vx,vy+.165,.158,.125)*front;
+    const noseAlar=gauss(Math.abs(vx)-.115,vy+.195,.095,.075)*front;
+    const lip=gauss(vx,vy+.355,.28,.105)*front;
+    const chin=gauss(vx,vy+.655,.37,.20)*front;
+    z+=.037*cheek-.035*socket+.019*brow+.075*noseBridge+.099*noseTip+.030*noseAlar+.019*lip+.052*chin;
+    // Subtle nasolabial and mouth contours, no separate toy-like facial slabs.
+    const nostril=gauss(Math.abs(vx)-.10,vy+.246,.053,.042)*front;
+    const mouth=gauss(vx,vy+.397,.29,.037)*front;
+    const philtrum=gauss(vx,vy+.283,.057,.085)*front;
+    const smile=gauss(Math.abs(vx)-.29,vy+.32,.083,.19)*front;
+    const neckShade=smoothstep(.4,.9,-vy);
+    z-=.008*mouth+.007*philtrum;
+    const shade=1-.12*socket-.10*neckShade-.25*nostril-.18*mouth-.06*smile;
+    pos.setXYZ(i,x,y,z);
+    colors[i*3]=Math.min(1.035,shade*(1+.055*cheek+.025*lip));
+    colors[i*3+1]=shade*(1-.018*cheek-.035*lip);
+    colors[i*3+2]=shade*(1-.04*cheek-.035*lip);
   }
-
-  geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-  geo.computeVertexNormals();
-  return geo;
+  geo.setAttribute("color",new THREE.BufferAttribute(colors,3));geo.computeVertexNormals();
+  // Ears are attached to the head with shallow helix/concha relief, not a
+  // deformation that looks like a sharp lump from side-on.
+  const ears=[];
+  for(const side of [-1,1]){
+    const ear=new THREE.SphereGeometry(1,high?20:9,high?16:7);
+    ear.scale(.065,.116,.061);ear.rotateZ(side*-.13);ear.translate(side*.268,.37,-.038);
+    ensureVertexColors(ear,.95,.88,.87);ears.push(ear);
+    if(high){
+      const inner=new THREE.SphereGeometry(1,12,10);inner.scale(.025,.067,.034);inner.translate(side*.305,.368,-.013);ensureVertexColors(inner,.73,.62,.59);ears.push(inner);
+    }
+  }
+  return mergeParts([geo,...ears]);
 }
-
-export function makeEyeWhitesGeo(lod = "hi") {
-  const mk = (sx) => {
-    const g = new THREE.SphereGeometry(1, segs(lod, 10, 6), segs(lod, 8, 5));
-    g.scale(0.056, 0.032, 0.024);
-    g.rotateY(sx * 0.16);
-    g.translate(sx * 0.100, 0.402, 0.283);
-    return ensureVertexColors(g, 0.96, 0.95, 0.92);
-  };
-  return mergeParts([mk(-1), mk(1)]);
+// Small recessed almond-shaped lights, with a proportionate iris and a
+// subtle dark pupil. The eyelid opening is ~1.1 inches across, not round eyes.
+export function makeEyeWhitesGeo(lod="hi"){
+ const parts=[];
+ for(const side of [-1,1]){
+  const eye=new THREE.SphereGeometry(1,segs(lod,24,8),segs(lod,16,6));
+  eye.scale(.048,.020,.015);eye.rotateY(side*.14);eye.translate(side*.103,.401,.286);ensureVertexColors(eye,.95,.92,.89);parts.push(eye);
+ }
+ return mergeParts(parts);
 }
-
-export function makeIrisesGeo(lod = "hi") {
-  const mk = (sx) => {
-    const iris = new THREE.SphereGeometry(1, segs(lod, 10, 6), segs(lod, 8, 5));
-    iris.scale(0.033, 0.033, 0.022);
-    iris.translate(sx * 0.100, 0.402, 0.299);
-    ensureVertexColors(iris, 0.88, 0.88, 0.88);
-    const pupil = new THREE.SphereGeometry(1, segs(lod, 8, 6), segs(lod, 6, 5));
-    pupil.scale(0.017, 0.017, 0.016);
-    pupil.translate(sx * 0.100, 0.402, 0.312);
-    ensureVertexColors(pupil, 0.18, 0.18, 0.18);
-    return mergeParts([iris, pupil]);
-  };
-  return mergeParts([mk(-1), mk(1)]);
+// Fine skin-colored eyelid rims follow the almond opening, not floating spheres.
+export function makeEyelidsGeo(){
+ const parts=[];
+ for(const side of [-1,1])for(const upper of [false,true]){
+  const points=[];
+  for(let j=0;j<=16;j++){
+   const a=j*Math.PI/16,x=Math.cos(a)*.046;
+   points.push(new THREE.Vector3(side*.103+x,.399+(upper?1:-1)*Math.sin(a)*(upper?.020:.017),.291+Math.sin(a)*.011-side*x*.10));
+  }
+  const lid=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),20,upper?.0045:.0035,6,false);
+  ensureVertexColors(lid,upper?.89:.96,upper?.84:.92,upper?.82:.90);parts.push(lid);
+ }
+ return mergeParts(parts);
 }
-
-export function makeBrowsGeo(lod = "hi") {
-  const mk = (sx) => {
-    const g = new THREE.CapsuleGeometry(0.017, 0.082, segs(lod, 4, 2), segs(lod, 8, 5));
-    g.rotateZ(Math.PI / 2 - sx * 0.12);
-    g.scale(1.0, 0.82, 0.78);
-    g.translate(sx * 0.102, 0.460, 0.309);
-    return ensureVertexColors(g, 0.78, 0.78, 0.78);
-  };
-  return mergeParts([mk(-1), mk(1)]);
+export function makeIrisesGeo(lod="hi"){
+ const parts=[];
+ for(const side of [-1,1]){
+  const iris=new THREE.SphereGeometry(1,segs(lod,16,7),segs(lod,12,5));iris.scale(.0165,.017,.006);iris.translate(side*.103,.402,.301);ensureVertexColors(iris,.80,.82,.80);parts.push(iris);
+  const pupil=new THREE.SphereGeometry(1,12,8);pupil.scale(.0075,.008,.004);pupil.translate(side*.103,.402,.307);ensureVertexColors(pupil,.22,.22,.22);parts.push(pupil);
+ }
+ return mergeParts(parts);
 }
-
-export function makeMouthGeo(lod = "hi") {
-  const upper = new THREE.SphereGeometry(1, segs(lod, 12, 6), segs(lod, 8, 5));
-  upper.scale(0.068, 0.017, 0.026);
-  upper.translate(0, 0.246, 0.308);
-  ensureVertexColors(upper, 0.86, 0.84, 0.84);
-  const lower = new THREE.SphereGeometry(1, segs(lod, 12, 6), segs(lod, 8, 5));
-  lower.scale(0.058, 0.016, 0.025);
-  lower.translate(0, 0.228, 0.307);
-  ensureVertexColors(lower, 0.96, 0.94, 0.94);
-  return mergeParts([upper, lower]);
+export function makeBrowsGeo(lod="hi"){
+ const parts=[];
+ for(const side of [-1,1]){
+  const points=[new THREE.Vector3(side*.057,.449,.309),new THREE.Vector3(side*.099,.464,.301),new THREE.Vector3(side*.147,.45,.282)];
+  const brow=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),12,.0065,6,false);
+  ensureVertexColors(brow,.80,.77,.72);parts.push(brow);
+ }
+ return mergeParts(parts);
 }
-
-// Tailored mustache + trimmed jawline beard
-export function makeBeardGeo(lod = "hi") {
-  const mustL = new THREE.CapsuleGeometry(0.018, 0.062, segs(lod, 4, 2), segs(lod, 6, 4));
-  mustL.rotateZ(Math.PI / 2 + 0.20);
-  mustL.translate(-0.046, 0.278, 0.318);
-  const mustR = new THREE.CapsuleGeometry(0.018, 0.062, segs(lod, 4, 2), segs(lod, 6, 4));
-  mustR.rotateZ(Math.PI / 2 - 0.20);
-  mustR.translate(0.046, 0.278, 0.318);
-  const chin = buildLoft(
-    [
-      { y: 0.02, rx: 0.15, rz: 0.16, oz: 0.12, shade: 0.85 },
-      { y: 0.12, rx: 0.19, rz: 0.20, oz: 0.11, shade: 0.93 },
-      { y: 0.22, rx: 0.20, rz: 0.19, oz: 0.09, shade: 0.96 },
-    ],
-    segs(lod, 14, 7),
-    { thetaStart: -Math.PI * 0.45, thetaLen: Math.PI * 0.90 },
-  );
-  return mergeParts([mustL, mustR, chin]);
+export function makeMouthGeo(lod="hi"){
+ const points=[new THREE.Vector3(-.062,.233,.298),new THREE.Vector3(-.025,.236,.318),new THREE.Vector3(0,.232,.323),new THREE.Vector3(.025,.236,.318),new THREE.Vector3(.062,.233,.298)];
+ const crease=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),16,.0045,6,false);ensureVertexColors(crease,.70,.63,.61);
+ const lower=new THREE.SphereGeometry(1,24,12);lower.scale(.050,.009,.011);lower.translate(0,.221,.309);ensureVertexColors(lower,.97,.91,.90);
+ return mergeParts([crease,lower]);
 }
-
+// Thin shaped moustache and jaw contour with strand-scale color variation.
+// This follows the skull rather than the old flat, detached beard polygon.
+export function makeBeardGeo(lod="hi"){
+ const parts=[];
+ for(const side of [-1,1]){
+  const curve=new THREE.CatmullRomCurve3([new THREE.Vector3(side*.014,.281,.328),new THREE.Vector3(side*.056,.270,.326),new THREE.Vector3(side*.087,.258,.312)]);
+  const mustache=new THREE.TubeGeometry(curve,14,.0105,8,false);ensureVertexColors(mustache,.79,.72,.67);parts.push(mustache);
+ }
+ const jaw=buildLoft([
+  {y:.026,rx:.063,rz:.042,oz:.075,shade:.86},
+  {y:.082,rx:.122,rz:.095,oz:.110,shade:.91,pleatAmp:.02,pleatFreq:19},
+  {y:.139,rx:.166,rz:.116,oz:.099,shade:.93,pleatAmp:.02,pleatFreq:22},
+  {y:.185,rx:.185,rz:.125,oz:.070,shade:.96}
+ ],segs(lod,40,12),{thetaStart:-Math.PI*.36,thetaLen:Math.PI*.72});
+ parts.push(jaw);return mergeParts(parts);
+}
 export function makeNeckGeo(lod = "hi") {
   return buildLoft(
     [
@@ -324,52 +281,28 @@ export function makeNeckGeo(lod = "hi") {
 }
 
 // Smooth, voluminous hair cap using continuous smoothstep blending (no faceted vertex jumps).
-export function makeHairBaseGeo(lod = "hi") {
-  const geo = new THREE.SphereGeometry(1, segs(lod, 24, 8), segs(lod, 18, 6));
-  const pos = geo.getAttribute("position");
-  const colors = new Float32Array(pos.count * 3);
-
-  for (let i = 0; i < pos.count; i++) {
-    const vx = pos.getX(i);
-    const vy = pos.getY(i);
-    const vz = pos.getZ(i);
-
-    const theta = Math.atan2(vx, vz);
-    const wave = 1 + 0.018 * Math.cos(14 * theta);
-
-    // Smooth continuous coverage weights (0 on face -> 1 on crown/back/temples)
-    const crownMask = smoothstep(0.24, 0.44, vy - 0.14 * Math.max(0, vz));
-    const backMask = smoothstep(-0.02, -0.26, vz) * smoothstep(-0.56, -0.22, vy);
-    const templeMask =
-      smoothstep(0.58, 0.78, Math.abs(vx)) *
-      smoothstep(-0.04, 0.16, vy) *
-      smoothstep(0.32, 0.04, vz);
-    const cover = Math.max(crownMask, backMask, templeMask);
-
-    // Smoothly tuck non-hair face vertices inside skull, lift hair with natural volume
-    const rBoost = -0.055 + cover * (0.108 + 0.016 * Math.max(0, vy));
-    const jawScale = vy < 0 ? 1 - 0.28 * Math.pow(-vy, 1.35) : 1.0;
-
-    const rx = (0.296 + rBoost) * wave * jawScale;
-    const ry = 0.386 + Math.max(0, rBoost * 0.95);
-    const rz = (0.336 + rBoost) * wave;
-
-    const x = vx * rx;
-    const y = vy * ry + 0.394;
-    const z = vz * rz - 0.016;
-
-    const shade = 0.88 + 0.07 * Math.cos(14 * theta) + 0.07 * Math.max(0, vy);
-    pos.setXYZ(i, x, y, z);
-    colors[i * 3] = shade;
-    colors[i * 3 + 1] = shade;
-    colors[i * 3 + 2] = shade;
-  }
-
-  geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-  geo.computeVertexNormals();
-  return geo;
+export function makeHairBaseGeo(lod="hi"){
+ // Open scalp cap: the hairline is higher at the forehead and lower at the
+ // nape. Unlike a tinted sphere, no vertices cover the cheeks or eyes.
+ const n=segs(lod,64,16),rows=segs(lod,22,8);
+ const positions=[],colors=[],indices=[];
+ for(let r=0;r<=rows;r++)for(let c=0;c<=n;c++){
+  const theta=c/n*Math.PI*2,cs=Math.cos(theta),sn=Math.sin(theta);
+  const low=.08+.39*Math.max(0,cs)**.6-.13*Math.max(0,-cs);
+  const top=Math.PI/2-.006;
+  const phi=low+(top-low)*r/rows;
+  const wave=.004*Math.cos(theta*27+phi*5)+.003*Math.sin(theta*43-phi*13);
+  const radius=.022+wave+.010*Math.sin(phi);
+  const x=Math.cos(phi)*sn*(.279+radius);
+  const y=Math.sin(phi)*(.378+radius)+.379;
+  const z=Math.cos(phi)*cs*(.315+radius)-.01;
+  positions.push(x,y,z);
+  const shade=.89+.08*Math.cos(theta*27+phi*5)+.04*Math.sin(phi*9);
+  colors.push(shade,shade*.99,shade*.97);
+ }
+ for(let r=0;r<rows;r++)for(let c=0;c<n;c++){const a=r*(n+1)+c,b=a+1,d=a+n+1;indices.push(a,b,d,b,d+1,d);}
+ const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));g.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));g.setIndex(indices);g.computeVertexNormals();return g;
 }
-
 export function makeHairBunGeo(lod = "hi") {
   const g = new THREE.SphereGeometry(1, segs(lod, 16, 8), segs(lod, 12, 6));
   g.scale(0.160, 0.140, 0.135);
@@ -407,7 +340,7 @@ export function makeTorsoMenGeo(lod = "hi") {
       { y: 4.62, rx: 0.62, rz: 0.31, ox: 0, oz: 0.01, pleatAmp: 0.005, pleatFreq: 8, shade: 1.00 },
       { y: 4.80, rx: 0.24, rz: 0.20, ox: 0, oz: 0.00, shade: 0.92 },
     ],
-    segs(lod, 24, 8),
+    segs(lod, 32, 10),
     { capBottom: true, capTop: true },
   );
 }
@@ -422,7 +355,7 @@ export function makeTorsoShirtGeo(lod = "hi") {
       { y: 4.68, rx: 0.56, rz: 0.28, shade: 0.99 },
       { y: 4.82, rx: 0.22, rz: 0.19, shade: 0.92 },
     ],
-    segs(lod, 24, 8),
+    segs(lod, 32, 10),
     { capBottom: true, capTop: true },
   );
 }
@@ -437,7 +370,7 @@ export function makeTorsoWomenGeo(lod = "hi") {
       { y: 4.65, rx: 0.46, rz: 0.23, shade: 0.98 },
       { y: 4.78, rx: 0.19, rz: 0.17, shade: 0.92 },
     ],
-    segs(lod, 24, 8),
+    segs(lod, 32, 10),
     { capBottom: true, capTop: true },
   );
 }
@@ -527,7 +460,7 @@ export function makeVestGeo(lod = "hi") {
       { y: 3.74, rx: 0.51, rz: 0.352, ox: 0, oz: 0.018, shade: 0.97 },
       { y: 4.12, rx: 0.53, rz: 0.368, ox: 0, oz: 0.025, shade: 1.00 },
     ],
-    segs(lod, 14, 7),
+    segs(lod, 22, 9),
     { thetaStart: -Math.PI * 0.14, thetaLen: Math.PI * 0.28 },
   );
 }
@@ -540,7 +473,7 @@ export function makeOverallsBibGeo(lod = "hi") {
       { y: 3.82, rx: 0.550, rz: 0.375, ox: 0, oz: 0.02, shade: 0.98 },
       { y: 4.24, rx: 0.565, rz: 0.390, ox: 0, oz: 0.025, shade: 1.00 },
     ],
-    segs(lod, 14, 7),
+    segs(lod, 22, 9),
     { thetaStart: -Math.PI * 0.24, thetaLen: Math.PI * 0.48 },
   );
   const mkStrap = (sx) => {
@@ -632,7 +565,7 @@ export function makeThighGeo(lod = "hi") {
       { y: -0.45, rx: 0.215, rz: 0.218, shade: 0.99 },
       { y: 0.00, rx: 0.228, rz: 0.222, shade: 0.97 },
     ],
-    segs(lod, 14, 7),
+    segs(lod, 22, 9),
   );
   const hipCap = new THREE.SphereGeometry(1, segs(lod, 12, 6), segs(lod, 8, 5));
   hipCap.scale(0.220, 0.215, 0.205);
@@ -649,7 +582,7 @@ export function makeCalfGeo(lod = "hi") {
       { y: -0.40, rx: 0.166, rz: 0.175, oz: -0.02, shade: 0.99 },
       { y: 0.00, rx: 0.158, rz: 0.158, shade: 0.96 },
     ],
-    segs(lod, 14, 7),
+    segs(lod, 22, 9),
   );
   const ankleCap = new THREE.SphereGeometry(0.112, segs(lod, 10, 6), segs(lod, 8, 5));
   ankleCap.translate(0, -1.34, 0);
@@ -677,7 +610,7 @@ export function makeUpperArmGeo(lod = "hi") {
       { y: -0.14, rx: 0.175, rz: 0.175, shade: 1.00 },
       { y: 0.00, rx: 0.168, rz: 0.168, shade: 0.98 },
     ],
-    segs(lod, 14, 7),
+    segs(lod, 22, 9),
   );
   const deltoid = new THREE.SphereGeometry(0.168, segs(lod, 12, 6), segs(lod, 8, 5));
   const elbow = new THREE.SphereGeometry(0.138, segs(lod, 10, 6), segs(lod, 8, 5));
@@ -693,29 +626,29 @@ export function makeForearmGeo(lod = "hi") {
       { y: -0.12, rx: 0.140, rz: 0.138, shade: 1.00 },
       { y: 0.00, rx: 0.134, rz: 0.134, shade: 0.97 },
     ],
-    segs(lod, 14, 7),
+    segs(lod, 22, 9),
   );
   const wristCap = new THREE.SphereGeometry(0.098, segs(lod, 10, 6), segs(lod, 8, 5));
   wristCap.translate(0, -0.86, 0);
   return mergeParts([shaft, wristCap]);
 }
 
-export function makeHandGeo(lod = "hi") {
-  const palm = new THREE.SphereGeometry(1, segs(lod, 10, 6), segs(lod, 8, 5));
-  palm.scale(0.068, 0.135, 0.105);
-  palm.translate(0, -0.13, 0.01);
-  const fingers = new THREE.SphereGeometry(1, segs(lod, 10, 6), segs(lod, 8, 5));
-  fingers.scale(0.056, 0.14, 0.088);
-  fingers.translate(0, -0.27, 0.015);
-  const thumb = new THREE.CapsuleGeometry(0.028, 0.10, segs(lod, 4, 2), segs(lod, 6, 4));
-  thumb.rotateX(0.45);
-  thumb.translate(0, -0.14, 0.10);
-  return mergeParts([palm, fingers, thumb]);
+export function makeHandGeo(lod="hi"){
+ const palm=new THREE.SphereGeometry(1,segs(lod,20,8),segs(lod,14,6));palm.scale(.061,.125,.089);palm.translate(0,-.111,.008);
+ const parts=[palm];
+ if(lod==="lo"){const fingers=new THREE.SphereGeometry(1,8,6);fingers.scale(.050,.12,.080);fingers.translate(0,-.25,.014);parts.push(fingers);}
+ else{
+  for(let i=0;i<4;i++){
+   const len=[.137,.159,.148,.116][i],z=-.052+i*.034;
+   const finger=new THREE.CapsuleGeometry(.018,len,4,8);finger.rotateZ(-.13-i*.025);finger.translate(.017,-.211-len*.29,z);parts.push(finger);
+  }
+ }
+ const thumb=new THREE.CapsuleGeometry(.026,.073,segs(lod,5,2),segs(lod,10,5));thumb.rotateX(.44);thumb.rotateZ(.24);thumb.translate(0,-.125,.085);parts.push(thumb);
+ return mergeParts(parts);
 }
-
 export function makePuffSleeveGeo(lod = "hi") {
   const g = new THREE.SphereGeometry(1, segs(lod, 16, 8), segs(lod, 12, 6));
-  g.scale(0.23, 0.26, 0.23);
+  g.scale(0.195, 0.25, 0.20);
   g.translate(0, -0.22, 0);
   return ensureVertexColors(g, 0.98, 0.98, 0.98);
 }
@@ -777,11 +710,31 @@ export function makeBonnetGeo(lod = "hi") {
       { y: 0.28, rx: 0.39, rz: 0.43, shade: 1.00 },
       { y: 0.40, rx: 0.25, rz: 0.29, shade: 0.96 },
     ],
-    segs(lod, 24, 8),
+    segs(lod, 32, 10),
     { thetaStart: Math.PI * 0.24, thetaLen: Math.PI * 1.52 },
   );
   const back = new THREE.SphereGeometry(1, segs(lod, 16, 8), segs(lod, 12, 6));
   back.scale(0.36, 0.34, 0.34);
   back.translate(0, 0.06, -0.13);
   return mergeParts([hood, back]);
+}
+
+// Small everyday paper-wrapped purchase, with twine loops. Origin is at
+// wrist; the item hangs from the grip and moves with the hand.
+export function makeParcelGeo(){
+ const b=new THREE.BoxGeometry(.36,.41,.55);b.translate(.045,-.43,.03);ensureVertexColors(b,1,.96,.91);
+ const p=[b];
+ for(const theta of [0,Math.PI/2]){
+  const loop=new THREE.TorusGeometry(.205,.010,5,18);loop.scale(1,1.12,1);loop.rotateY(theta);loop.translate(.046,-.43,.03);ensureVertexColors(loop,.60,.56,.49);p.push(loop);
+ }
+ return mergeParts(p);
+}
+export function makeShoppingBagGeo(){
+ const b=buildLoft([{y:-.72,rx:.15,rz:.23,shade:.83},{y:-.33,rx:.18,rz:.25,shade:.97}],12,{capBottom:true,capTop:true});
+ const parts=[b];
+ for(const sx of [-.13,.13]){
+  const handle=new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(sx,-.34,-.12),new THREE.Vector3(sx,-.17,.0),new THREE.Vector3(sx,-.34,.12)]),12,.011,5,false);
+  ensureVertexColors(handle,.67,.60,.52);parts.push(handle);
+ }
+ return mergeParts(parts);
 }
