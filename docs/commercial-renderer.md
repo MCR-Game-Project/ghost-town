@@ -65,3 +65,18 @@ This validates portable profiles, actual recessed window geometry using ray
 intersection, historical district samples, full-scene building selection,
 navigation and compatibility with construction transitions. It does not verify
 pixel fidelity or target-device frame rate.
+
+## Storefront displays and glass
+
+The shared `src/storefront-interior.js` kit makes bounded, batched physical
+merchandise and timber/metal display fixtures, with transparent angle-dependent
+glazing. Recorded business use takes precedence over a name mentioning a later
+tenant. The selected scene year determines fixture and inventory styles, even
+when the building is older. The commercial facade and Cole landmark use this
+kit; custom facades without 3D openings retain existing image-backed windows
+with improved environment reflection. Inventories and arrangement are
+illustrative, not documented stock. These exhibition-depth interiors are
+viewable from the sidewalk, not navigable rooms. Glass reflects the
+environment map, not exact real-time reflections of the opposite buildings.
+The location menu includes close-ups of currently recorded shops; links such
+as `/?year=1900&place=shop-drug` open a matching storefront if present.

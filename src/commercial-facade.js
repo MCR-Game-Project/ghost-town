@@ -1,3 +1,4 @@
+import {reflectiveGlass,displayMaterials,addDisplay} from "./storefront-interior.js";
 // Reusable, data-driven storefront geometry for commercial streets in any town.
 // The existing dataset owns every building, dimension, facade and date.
 // Shop contents, trim colors and undocumented construction details are interpretive.
@@ -13,8 +14,8 @@ function shared(mats){
   const oakTex=photoSurface("coleOak"),paint=photoSurface("paint"),ash=photoSurface("ashlar");
   const m={oak:make("#cbb09a",{map:oakTex?.map||null,normalMap:oakTex?.normalMap||null,normalScale:new THREE.Vector2(.4,.4),roughness:.55}),
     stone:make("#bdb19c",{normalMap:ash?.normalMap||null,normalScale:new THREE.Vector2(.5,.5)}),
-    white:make("#d9d0bb",{map:paint?.map||null}),dark:make("#352c24"),plaster:make("#554a38"),
-    glass:make("#b8d0d9",{transparent:true,opacity:.16,metalness:.65,roughness:.19,depthWrite:false,side:THREE.DoubleSide,envMapIntensity:.9}),
+    white:make("#d9d0bb",{map:paint?.map||null}),dark:make("#352c24"),plaster:make("#8b795f",{emissive:"#302819",emissiveIntensity:.24}),
+    glass:reflectiveGlass(),
     brass:mats.doorBrass,goods:["#aa8e68","#8c5740","#65745c","#c2b18d","#483c2f","#7c6754","#b5a5a1"].map(c=>make(c)),
     frames:new Map(),backs:new Map()};
   cache.set(mats,m);return m;
@@ -24,12 +25,12 @@ export function addCommercialFacade(b,wallH,api,profile){
   const {mats,buildingMatrix,put,box,scene,body,frame}=api;
   const s=shared(mats),f=b.facade||{}, {backKey,finish:paint,trade,style}=profile,modern=style==="modern";
   const hw=b.width/2,hd=b.depth/2,frontN=Math.max(1,f.bays),upperN=f.upperBays||frontN;
-  const panels=[];
+  const panels=[];const displayMats=displayMaterials(mats);
   const brick=body; // retains the building's recorded palette and historical brick material
   const frameMat=s.frames.get(paint+frame)||new THREE.MeshStandardMaterial({color:paint,roughness:.67,metalness:frame?0:.18,normalMap:photoSurface(frame?"paint":"corniceMetal")?.normalMap||null,normalScale:new THREE.Vector2(.32,.32)});
   s.frames.set(paint+frame,frameMat);
   const backCacheKey=backKey||style;
-  const back=s.backs.get(backCacheKey)||new THREE.MeshStandardMaterial({map:backKey?photoSurface(backKey)?.map||null:null,color:modern?"#b5b8b3":"#c7bfb1",emissive:"#30291d",emissiveIntensity:.13,roughness:.95});
+  const back=s.backs.get(backCacheKey)||new THREE.MeshStandardMaterial({map:backKey?photoSurface(backKey)?.map||null:null,color:modern?"#b5b8b3":"#c7bfb1",emissive:"#30291d",emissiveIntensity:.22,roughness:.95});
   s.backs.set(backCacheKey,back);
   const fac=(side)=>buildingMatrix.clone().multiply(new THREE.Matrix4().makeRotationY(side*Math.PI/2).setPosition(side*hw,0,side?0:hd));
   const finish=(mat,g,side,repeat=false)=>{
@@ -173,6 +174,7 @@ export function addCommercialFacade(b,wallH,api,profile){
         rect(frameMat,0,sx,1.54,.05,sw,1.72,.25);
         rect(frameMat,0,sx,2.49,.04,sw,.16,.28);
         pane(0,sx,4.91,z-.04,sw-.10,4.62);
+        addDisplay({rect,cylinder,ball},displayMats,{x:sx,width:sw-.22,depth,trade,year:profile.sceneYear,seed:b.id,bay:i});
       }
     }else{
       rect(frameMat,0,x,1.60,.04,w-.14,1.77,.29);
@@ -185,44 +187,7 @@ export function addCommercialFacade(b,wallH,api,profile){
         if(q<n-1)rect(frameMat,0,l+cw*(q+1),4.96,z,.09,4.79,.16);
       }
     }
-    // Front counter and era-appropriate display silhouettes, distinct by trade.
-    const usable=w-.46;
-    if(!door && trade!=="closed" && trade!=="generic" && trade!=="office" && !modern){
-      rect(s.oak,0,x,2.78,-1.25,usable,.13,1.50);
-      if(trade==="bank"||trade==="hotel"){
-        rect(s.oak,0,x,3.1,-3.2,usable,.93,.79);
-        rect(s.oak,0,x,3.64,-3.2,usable+.07,.10,.94);
-        if(trade==="bank")for(let j=0;j<Math.ceil(w/.55);j++)cylinder(s.brass,0,l+.27+j*(w-.54)/Math.ceil(w/.55),4.3,-3.0,.024,1.24);
-      }else if(trade==="furniture"){
-        for(const dx of [-w*.23,w*.23]){
-          rect(s.oak,0,x+dx,2.90,-1.8,.95,.16,.95);
-          rect(s.oak,0,x+dx,3.42,-2.18,.95,1.03,.10);
-          for(const ox of [-.39,.39])for(const oz of [-.39,.39])rect(s.oak,0,x+dx+ox,2.49,-1.8+oz,.10,.73,.10);
-        }
-      }else if(trade==="barber"){
-        const chrome=s.brass;rect(s.oak,0,x,3.0,-2.2,usable,.24,.63);
-        for(let j=0;j<3;j++){cylinder(s.goods[2+j],0,x+(j-1)*.55,3.30,-2.0,.17,.37,.13);cylinder(chrome,0,x+(j-1)*.55,3.51,-2.0,.10,.08);}
-      }else{
-        const count=Math.max(3,Math.floor(usable/.80));
-        for(let j=0;j<count;j++){
-          const xx=l+.40+j*(w-.80)/Math.max(1,count-1),m=s.goods[(i+j)%s.goods.length],r=.18+rng(b.id+j)*.10;
-          if(trade==="hats"){
-            cylinder(m,0,xx,2.92,-1.35,r*1.5,.075);cylinder(m,0,xx,3.08,-1.35,r,.31,r*.83);
-          }else if(trade==="drug"){
-            cylinder(m,0,xx,3.09,-1.26,r*.68,.43,r*.51);cylinder(s.goods[3],0,xx,3.33,-1.26,r*.45,.08);rect(s.white,0,xx,3.07,-1.26+r*.68,.17,.18,.018);
-          }else if(trade==="bread"){
-            ball(s.goods[0],0,xx,2.99,-1.24,r,[1.35,.69,.86]);
-          }else if(trade==="cloth"){
-            for(let k=0;k<3;k++)rect(s.goods[(i+j+k)%s.goods.length],0,xx,2.90+k*.13,-1.29,.53,.13,.39);
-          }else{
-            rect(m,0,xx,3.02,-1.25,.39,.38,.38);rect(s.white,0,xx,3.04,-1.05,.24,.16,.012);
-          }
-        }
-      }
-    }
-    // Ceiling pendant behind glass for soft period atmosphere (no real-time
-    // local lights, so the full block remains economical to render).
-    if(!modern&&trade!=="closed"){cylinder(s.brass,0,x,7.84,-2.1,.035,1.20);ball(s.white,0,x,7.13,-2.1,.23,[1,.73,1]);}
+    if(!door)addDisplay({rect,cylinder,ball},displayMats,{x,width:w-.40,depth,trade,year:profile.sceneYear,seed:b.id,bay:i});
   }
   const glassGeo=panels.length?mergeGeometries(panels,false):null;
   if(glassGeo){const mesh=new THREE.Mesh(glassGeo,s.glass);mesh.renderOrder=3;mesh.name="Commercial facade glazing: "+b.id;scene.add(mesh);}

@@ -984,7 +984,7 @@ export function makeMaterials(year=1900) {
   const displayEra=year<1880?null:year<1926?"shopGeneral":year<1946?"shopHardware":"shopMidcentury";
   const shopPane=(alternate=false)=>{
     const display=photoSurface(alternate&&year>=1880&&year<1926?"shopDry":displayEra);
-    const mat=std({color:"#242c2f",roughness:.31,metalness:.08,envMapIntensity:.75,uvFeet:{u:8,v:8}});
+    const mat=std({color:"#242c2f",roughness:.22,metalness:.2,envMapIntensity:1.15,uvFeet:{u:8,v:8}});
     mat.userData.isShopGlass=true;
     mat.onBeforeCompile=shader=>{
       if(display)shader.uniforms.uDisplay={value:display.map};
@@ -1000,11 +1000,11 @@ export function makeMaterials(year=1900) {
         vec3 glint=vec3(.19,.23,.27)*smoothstep(.38,1.,pane)*.40;
         diffuseColor.rgb=room+glint;`)
       .replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
-        roughnessFactor=mix(.33,.17,smoothstep(.3,.95,clamp(vUv.y,0.,1.)));`)
+        roughnessFactor=mix(.26,.12,smoothstep(.3,.95,clamp(vUv.y,0.,1.)));`)
       .replace("#include <emissivemap_fragment>",`#include <emissivemap_fragment>
         ${display?"totalEmissiveRadiance+=texture2D(uDisplay,clamp(vUv,vec2(.005),vec2(.995))).rgb*.12;":""}`);
     };
-    mat.customProgramCacheKey=()=> "shop-display-v3-"+Boolean(display)+"-"+(alternate?1:0);
+    mat.customProgramCacheKey=()=> "shop-display-v4-"+Boolean(display)+"-"+(alternate?1:0);
     return mat;
   };
 
