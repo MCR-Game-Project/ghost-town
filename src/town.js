@@ -1,3 +1,4 @@
+import {addOrnamentalPorch,addCantedBay,addGableTrim} from "./ornamental-architecture.js";
 import {architecturalProfile} from "./architecture-profile.js";
 import {addArchitecturalEnvelope} from "./architectural-envelope.js";
 import {addCommercialFacade} from "./commercial-facade.js";
@@ -2425,14 +2426,16 @@ export function buildTown(data, scene, options = {}) {
       const doorX = -side * Math.min(b.width * 0.22, b.width / 2 - 3.2);
       const bayX = side * Math.min(b.width * 0.22, b.width / 2 - 4.2);
       // Shallow projecting front gable bay strictly within lot footprint
-      box(body, bayX, main.plate / 2, b.depth / 2 + 0.55, 7.4, main.plate, 1.3);
-      gableFrontAt(7.6, 4.0, 3.6, main.plate, mats.roof, bayX, b.depth / 2 - 1.2);
+      // Canted bay and detailed fascia use the same portable component as new towns.
+      const ornamentApi={mats,put,buildingMatrix,scaleBoxUVs};
+      addGableTrim(ornamentApi,{x:0,z:b.depth/2+.20,w:b.width+.45,y:main.plate,rise:main.rise});
+      if(!b.bayWindow&&b.width>=20)addCantedBay(ornamentApi,{x:bayX,z:b.depth/2,w:Math.min(7.4,b.width*.28),depth:1.7,F:.5,h:main.plate-.5,stories:fl,body});
       frontWindows(0, 0, b.width, b.depth, fl, doorX);
       paneledDoor(doorX, b.depth / 2 + 0.06, 2.65, 7.05, true);
       sideWindows(0, 0, b.width, b.depth, fl, -1);
       sideWindows(0, 0, b.width, b.depth, fl, 1);
       sashFront(0, main.plate + main.rise * 0.4, b.depth / 2 + 0.16, 2.2, 3.3, "one", false, false, shutterMat);
-      frontPorch(-side * (b.width * 0.12), b.depth / 2 + 3.05, b.width * 0.68, 5.9, doorX, { postStyle: "square", pitch: 0.18 });
+      addOrnamentalPorch(ornamentApi,{x:-side*b.width*.12,z:b.depth/2,w:b.width*.68,depth:5.9,F:.5,top:8.15,doorX,rounded:b.facade?.ornament?.porchStyle==="rounded"});
       houseChimney(-side * b.width * 0.25, -b.depth * 0.12, main.plate, main.rise);
       top = main.plate + main.rise;
     } else if (plan === "bungalow") {
@@ -2622,10 +2625,7 @@ export function buildTown(data, scene, options = {}) {
     if (b.bayWindow) {
       const bx = b.width * 0.28;
       const fz = b.depth / 2;
-      box(body, bx, 5.2, fz + 1.8, 7.2, 8.2, 3.6);
-      box(mats.trim, bx, 5.2, fz + 3.7, 6.2, 6.4, 0.16);
-      box(mats.glass, bx, 5.4, fz + 3.85, 4.6, 4.8, 0.06);
-      localBox(mats.roofDark, bx, 9.6, fz + 1.8, 8, 0.16, 4.2, -0.15);
+      addCantedBay({mats,put,buildingMatrix,scaleBoxUVs},{x:bx,z:fz,w:Math.min(7.2,b.width*.30),depth:3.2,F:.5,h:8.5,body,roofMat:mats.roofDark});
     }
     return top + 4;
   };

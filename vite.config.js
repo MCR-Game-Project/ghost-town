@@ -43,6 +43,7 @@ export default defineConfig({
         main: resolve(import.meta.dirname, "index.html"),
         contribute: resolve(import.meta.dirname, "contribute.html"),
         reconstruction: resolve(import.meta.dirname, "reconstruction.html"),
+        architecturalDetails: resolve(import.meta.dirname, "details/index.html"),
         adminReconstruction: resolve(import.meta.dirname, "admin/reconstruction.html"),
         admin: resolve(import.meta.dirname, "admin/index.html"),
         renderings: resolve(import.meta.dirname, "admin/renderings.html"),

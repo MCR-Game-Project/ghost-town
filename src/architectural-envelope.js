@@ -1,6 +1,7 @@
 // Low-rise architecture generator. Walls are constructed around real apertures;
 // timber, stone and masonry surfaces use the engine's shared, foot-scaled materials.
 import * as THREE from "three";
+import {addOrnamentalPorch,addCantedBay,addGableTrim,addTurret} from "./ornamental-architecture.js";
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 export function addArchitecturalEnvelope(b,p,api){
  const {mats,box,put,buildingMatrix,scaleBoxUVs,body,gableFrontAt,gableAt,trueHip,clapboardTriangle,localBox,boxGeometry}=api;
@@ -166,20 +167,23 @@ export function addArchitecturalEnvelope(b,p,api){
  }
  let top=H+rise+(roof==="flat"?1.10:0);
  if(p.porch){
-  const w=clamp(W*.62,9,W-1),depth=5.5,y=F+floorH*.83,postW=p.craftsman?.55:.30;
+  const w=clamp(W*.62,9,W-1),depth=5.5,y=F+floorH*.83;
   const doorX=-hw+(W/frontBays)*(doorIndex+.5);
-  const center=clamp(doorX,-hw+w/2,hw-w/2),edge=hd+depth;
-  box(base,center,F/2,hd+depth/2,w+.45,F,depth);
-  box(trim,center,F+.035,hd+depth/2,w+.55,.17,depth+.24);
-  localBox(roofMat,center,y+.24,hd+depth/2,w+.75,.32,depth+.68,.12);
-  box(trim,center,y-.26,edge,w+.63,.40,.22);
-  for(const x of [center-w/2+.3,center+w/2-.3]){
-   box(base,x,F+.20,edge-.25,.65,.4,.65);
-   box(trim,x,(F+y)/2+.1,edge-.25,postW,y-F-.20,postW);
-   box(trim,x,y-.32,edge-.25,.62,.2,.62);
-  }
-  const steps=Math.ceil(F/.4);
-  for(let i=0;i<steps;i++){const sh=(i+1)*F/steps;box(base,doorX,sh/2,edge+.37+(steps-i)*.42,4.1,sh,.77);}
+  const center=clamp(doorX,-hw+w/2,hw-w/2);
+  addOrnamentalPorch(api,{x:center,z:hd,w,depth,F,top:y,doorX,rounded:p.ornament?.porchStyle==="rounded",craftsman:p.craftsman||p.modern||p.ornament?.porchStyle==="simple",roofMat});
+
+ }
+ if(p.ornament?.gableTrim&&roof==="front-gable")addGableTrim(api,{x:0,z:hd+.18,w:W+.5,y:H,rise});
+ if(p.ornament?.bay&&family==="residential"&&W>=18&&!p.porch){
+  const bx=doorIndex<frontBays/2?W*.27:-W*.27;
+  addCantedBay(api,{x:bx,z:hd,w:Math.min(7,W*.28),F,h:floorH*.87,body,roofMat});
+ }
+ if(p.ornament?.turret&&family==="residential"&&W>=22&&!p.porch){
+  const r=Math.min(3.5,W*.13),doorX=-hw+W/frontBays*(doorIndex+.5);
+  const baySide=doorIndex<frontBays/2?1:-1;
+  // A bay and turret must not occupy the same corner or obstruct the entry.
+  const tx=(p.ornament.bay?-baySide:baySide)*(hw-r);
+  if(Math.abs(tx-doorX)>r+1.65)top=Math.max(top,addTurret(api,{x:tx,z:hd+.26,F,h:H-F+2,r,body,roofMat}));
  }
  if(p.family==="residential"&&!modern&&roof!=="flat"){
   const cx=hw*.27,cz=-hd*.1;

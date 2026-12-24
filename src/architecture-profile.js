@@ -8,7 +8,7 @@ const types={
  factory:"industrial",mill:"industrial",warehouse:"industrial",workshop:"industrial",
  barn:"utility",shed:"utility",garage:"utility",depot:"transport",station:"transport",apartment:"apartment"
 };
-const permitted=new Set(["floorH","roof","roofPitch","roofMaterial","windowBays","sideBays","cupola","arches","door","photoMatch","photoSource","photoDate","photoUrl","photo"]);
+const permitted=new Set(["floorH","roof","roofPitch","roofMaterial","windowBays","sideBays","cupola","arches","door","photoMatch","photoSource","photoDate","photoUrl","photo","ornament"]);
 const residentialPlans=new Set(["gable-front","side-gable","cottage","italianate","foursquare","bungalow","ranch","cape-cod"]);
 const roofs=new Set(["front-gable","side-gable","hip","flat"]);
 const canonicalRoof={gable:"front-gable","gable-front":"front-gable",front:"front-gable",side:"side-gable"};
@@ -56,10 +56,13 @@ export function architecturalProfile(b,sceneYear=1880){
  if(f.roofMaterial!=null&&!["metal","slate","shingle"].includes(f.roofMaterial))return null;
  if(f.arches!=null&&!["flat","segmental","pointed"].includes(f.arches))return null;
  if(f.door!=null&&!["left","right","center"].includes(f.door))return null;
+ const o=f.ornament;
+ if(o!=null&&(!o||typeof o!=="object"||Array.isArray(o)||Object.keys(o).some(k=>!["porchStyle","bay","gableTrim","turret"].includes(k))||o.porchStyle!=null&&!["rounded","turned","simple"].includes(o.porchStyle)||["bay","gableTrim","turret"].some(k=>o[k]!=null&&typeof o[k]!=="boolean")))return null;
  const sash=b.sash??(modern?"one":craftsman?"three":era<1875?"six":"two");
  if(!["one","two","three","six"].includes(sash))return null;
  return {family,renderer:"envelope",plan,era,modern,craftsman,frame,floors,half,roof,rise,wallH,floorH,foundation,frontBays,sideBays,sash,
    door:f.door??null,roofMaterial:f.roofMaterial??(family==="industrial"||family==="utility"?"metal":family==="worship"?"slate":"shingle"),
+   ornament:o||null,
    porch:family==="residential"&&b.porch===true,steeple:family==="worship"&&b.steeple===true,
    cupola:f.cupola===true,arches:f.arches??(family==="worship"&&!modern?"pointed":!frame&&!modern?"segmental":"flat"),
    estimated:true,recordedYear,sourcePriority:"recorded footprint and features; illustrative detailing"};
