@@ -106,3 +106,16 @@ export function addMotionTargets(geometry,count,delta){
  }
  return geometry;
 }
+
+// Smooth finger curl, with the wrist/palm anchored. A relaxed pedestrian
+// should not have the same rigid, fully extended fingers as a mannequin.
+export function handCurlDelta(x,y,z,side=1){
+ const u=clamp((-y-.13)/.23),w=u*u;
+ return [side*.081*w,.065*w,0];
+}
+export function handGesture(t,seed,side,{walking=false,chat=false,carry=false}={}){
+ const phase=t*1.17+seed*.031+side*.8;
+ const ease=.5+.5*Math.sin(phase);
+ const grip=carry?.84:chat?.20+.43*ease:walking?.42+.17*ease:.32+.23*ease;
+ return {curl:grip,wristPitch:carry?-.06:chat?-.19+.22*Math.sin(phase*1.3):-.065+.06*Math.sin(phase),wristYaw:side*(chat?.14+.12*Math.cos(phase):.10+.03*Math.cos(phase))};
+}

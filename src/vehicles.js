@@ -8,12 +8,20 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 
 import {makeEquine,movingLeather} from "./horse-rig.js";
 import {wheelAngle} from "./equine-motion.js";
-import {makeHeadGeo,makeTorsoMenGeo,makeHandGeo} from "./people-geo.js";
+import {addCabin,addCarDriver,addCarPassenger,cabinSpec,automobileGlass,steeringAssembly} from "./automobile-cabin.js";
+import {automobileWheelState} from "./automobile-motion.js";
+import {tireShell,tireDetails,laminatedSpring,woodBoards,detailedCrate,detailedBarrel,wagonSack,cabButtonTuft,crownedPanel,formedBumper} from "./vehicle-detail.js";
+import {createDeparture} from "./rail-motion.js";
+import {createRailPlume} from "./rail-atmosphere.js";
+import {makeSeatedPerson} from "./seated-person.js";
+import {makeHeadGeo,makeNeckGeo,makeTorsoMenGeo,makeHairBaseGeo,makeShirtFrontGeo} from "./people-geo.js";
 
 const TAU = Math.PI * 2;
 const KEEP = new Set(["position", "normal", "uv", "color"]);
 
 const paintCache = new Map();
+const autoPaintCache=new Map();
+export function automobilePaint(color,rough=.36,metal=.2){const key=color+":"+rough+":"+metal;if(!autoPaintCache.has(key))autoPaintCache.set(key,new THREE.MeshPhysicalMaterial({color,roughness:rough,metalness:metal,clearcoat:.58,clearcoatRoughness:.22}));return autoPaintCache.get(key);}
 export function paintMat(color, rough = 0.42, metal = 0.25, opts = {}) {
   const key = `${color}:${rough}:${metal}:${opts.emissive || ""}`;
   if (!paintCache.has(key)) {
@@ -165,7 +173,7 @@ export class Kit {
   addTo(parent, shadow = true) {
     for (const [mat, geo] of this.merged()) {
       const mesh = new THREE.Mesh(geo, mat);
-      mesh.castShadow = shadow;
+      mesh.castShadow = shadow&&!mat.transparent;
       mesh.receiveShadow = true;
       parent.add(mesh);
     }
@@ -215,16 +223,19 @@ function fenderShape(cz, cy, rIn, rOut, a0, a1, tailFront = null, tailRear = nul
 // ---------------------------------------------------------------- wheels
 // Wooden artillery wheel (cars to the later 1920s) or carriage wheel (wagons, buggies).
 function spokedWheel(k, x, cy, z, r, o) {
+  if(k.captureRoadWheel){captureAutomobileWheel(k,x,cy,z,r,wheelKit=>spokedWheel(wheelKit,x,cy,z,r,o));return;}
   const tw = o.tread ?? 0.28;
   const side = Math.sign(x) || 1;
   const tire = o.tire || F.tire();
   const rim = o.rim || o.spoke;
   if (o.pneumatic) {
-    k.ring(tire, r - tw * 0.5, tw * 0.5, x, cy, z, "x", 24);
+    tireShell(k,tire,x,cy,z,r,tw);
+    tireDetails(k,paintMat,x,cy,z,r,tw,side,false);
     k.ring(rim, r - tw * 0.95, 0.07, x, cy, z, "x", 22);
   } else {
     // Iron tyre over a wooden felloe.
-    k.ring(tire, r - 0.04, 0.06, x, cy, z, "x", 24);
+    k.cyl(tire,r,r,tw+.04,x,cy,z,"x",36,true);
+    k.ring(tire,r-.018,.025,x,cy,z,"x",36);
     k.cyl(rim, r - 0.08, r - 0.08, tw, x, cy, z, "x", 24, true);
     k.ring(rim, r - 0.16, 0.07, x, cy, z, "x", 22);
   }
@@ -235,7 +246,15 @@ function spokedWheel(k, x, cy, z, r, o) {
   const mid = (outer + inner) / 2;
   for (let i = 0; i < n; i++) {
     const a = (i / n) * TAU + (o.phase || 0);
-    k.box(o.spoke, x, cy + Math.sin(a) * mid, z + Math.cos(a) * mid, o.spokeW ?? 0.09, len, o.spokeD ?? 0.13, Math.PI / 2 - a);
+    if(n>=20&&o.pneumatic){ // staggered wire spokes radiate between opposite sides of hub/rim
+      const off=i%2?1:-1,ha=a+off*.16;
+      k.rod(o.spoke,[x+off*.13,cy+Math.sin(ha)*inner,z+Math.cos(ha)*inner],[x-off*.045,cy+Math.sin(a)*outer,z+Math.cos(a)*outer],.019,6);
+    }else{ // shaped wooden spoke, slightly tapered toward the felloe
+      const va=[x,cy+Math.sin(a)*inner,z+Math.cos(a)*inner],vb=[x,cy+Math.sin(a)*outer,z+Math.cos(a)*outer];
+      const g=new THREE.CylinderGeometry((o.spokeW??.09)*.46,(o.spokeW??.09)*.68,len,7);
+      const d=new THREE.Vector3(0,Math.sin(a),Math.cos(a));
+      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),d));g.translate(x,cy+Math.sin(a)*mid,z+Math.cos(a)*mid);k.put(o.spoke,g);
+    }
   }
   const hl = o.hubLen ?? 0.6;
   k.cyl(o.hub || o.spoke, inner, inner, hl, x + side * hl * 0.15, cy, z, "x", 10);
@@ -244,13 +263,18 @@ function spokedWheel(k, x, cy, z, r, o) {
 
 // Steel disc wheel with hubcap and optional whitewall (1930s on).
 function discWheel(k, x, cy, z, r, w, o = {}) {
+  if(k.captureRoadWheel){captureAutomobileWheel(k,x,cy,z,r,wheelKit=>discWheel(wheelKit,x,cy,z,r,w,o));return;}
   const side = Math.sign(x) || 1;
-  k.cyl(F.tire(), r, r, w, x, cy, z, "x", 20);
-  k.ring(F.tire(), r - w * 0.28, w * 0.34, x + side * 0.02, cy, z, "x", 20);
-  if (o.whitewall) k.cyl(F.white(), r * o.whitewall, r * o.whitewall, w + 0.03, x, cy, z, "x", 20);
+  tireShell(k,F.tire(),x,cy,z,r,w);
+  tireDetails(k,paintMat,x,cy,z,r,w,side,true);
+  if (o.whitewall) k.ring(F.white(), r*(o.whitewall+.025),r*.065,x+side*w*.488,cy,z,"x",36);
   k.cyl(o.rim || paintMat("#1d1d1d", 0.45, 0.4), r * 0.62, r * 0.62, w + 0.05, x, cy, z, "x", 18);
   k.cyl(F.chrome(), r * (o.cap ?? 0.42), r * (o.cap ?? 0.42) * 0.86, w + 0.12, x, cy, z, "x", 16);
-  if (o.trim) k.ring(F.chrome(), r * 0.6, 0.035, x + side * (w / 2 + 0.03), cy, z, "x", 18);
+  if (o.trim) k.ring(F.chrome(), r * 0.6, 0.027, x + side * (w / 2 + 0.03), cy, z, "x", 28);
+  const capR=r*(o.cap??.42);
+  k.sphere(F.chrome(),capR,x+side*(w/2+.045),cy,z,.18,.95,.95,18);
+  if(capR<r*.46)for(let i=0;i<5;i++){const a=i*TAU/5;k.cyl(F.nickel(),.045,.045,.05,x+side*(w/2+.047),cy+Math.sin(a)*r*.46,z+Math.cos(a)*r*.46,"x",6);}
+  k.rod(F.iron(),[x+side*w*.5,cy+r*.64,z],[x+side*(w*.5+.025),cy+r*.70,z+.02],.022,6);
 }
 
 // ---------------------------------------------------------------- horses
@@ -386,25 +410,30 @@ function farmWagon(k, variant, h, rig) {
   const zc = -0.35;
   const hw = variant === "freight" ? 1.85 : 1.68;
   const lowH = variant === "freight" ? 1.5 : 1.15;
-  k.box(box, 0, yb, zc, hw * 2, 0.16, longBox);
+  woodBoards(k,paintMat,{y:yb,z:zc,width:hw*2,length:longBox,count:8,color:"#766248",seed:h});
   for (const sd of [-1, 1]) {
-    k.box(box, sd * hw, yb + lowH / 2, zc, 0.12, lowH, longBox);
+    woodBoards(k,paintMat,{x:sd*hw,y:yb+lowH/2,z:zc,width:lowH,length:longBox,count:3,color:variant==="freight"?"#5d4a36":"#3f5a3a",seed:h,vertical:true});
     k.box(stripe, sd * (hw + 0.07), yb + lowH - 0.15, zc, 0.02, 0.06, longBox - 0.3);
     k.box(box, sd * (hw + 0.14), yb + lowH + 0.42, zc, 0.1, 0.85, longBox - 0.05, 0, 0, -sd * 0.18);
     for (let i = 0; i < 6; i++) {
       const cz = zc - longBox / 2 + 0.4 + (i * (longBox - 0.8)) / 5;
       k.box(iron, sd * (hw + 0.08), yb + lowH / 2, cz, 0.05, lowH + 0.1, 0.14);
+      for(const dy of [.18,lowH-.18])k.sphere(F.iron(),.052,sd*(hw+.113),yb+dy,cz,.55,1,1,8);
       k.box(iron, sd * (hw + 0.23), yb + lowH + 0.4, cz, 0.05, 0.85, 0.12, 0, 0, -sd * 0.18);
     }
   }
   for (const ez of [zc - longBox / 2, zc + longBox / 2]) {
     k.box(box, 0, yb + lowH / 2, ez, hw * 2 + 0.12, lowH, 0.12);
     k.box(iron, 0, yb + lowH * 0.35, ez + Math.sign(ez) * 0.08, hw * 2 + 0.3, 0.06, 0.05);
+    for(const sd of [-1,1]){
+      k.rbox(iron,sd*(hw-.2),yb+lowH*.65,ez+Math.sign(ez)*.09,.17,.34,.11,.035);
+      k.ring(iron,.09,.025,sd*(hw-.2),yb+lowH*.72,ez+Math.sign(ez)*.15,"z",12);
+    }
   }
   // Spring seat across the box.
   const sz = zc + longBox / 2 - 1.4;
   const sy = yb + lowH + 1.05;
-  for (const sd of [-1, 1]) k.box(iron, sd * 1.2, sy - 0.35, sz, 0.12, 0.55, 0.9);
+  for (const sd of [-1, 1]) laminatedSpring(k,iron,sd*1.2,sy-.28,sz,.55,.12,.15,4);
   k.box(wood, 0, sy, sz, 3.5, 0.14, 1.05);
   k.box(wood, 0, sy + 0.45, sz - 0.55, 3.5, 0.6, 0.1, 0.12);
   // Load.
@@ -412,17 +441,24 @@ function farmWagon(k, variant, h, rig) {
   if (variant === "freight") {
     const crate = paintMat("#a58456", 0.9, 0);
     const barrel = paintMat("#7b5a36", 0.85, 0);
-    k.box(crate, -0.7, yb + 0.85, zc - 2.5, 1.9, 1.6, 2.2);
-    k.box(crate, 0.85, yb + 0.7, zc - 2.3, 1.5, 1.3, 1.8);
-    k.cyl(barrel, 0.75, 0.82, 2.1, -0.6, yb + 1.1, zc + 0.6, "y", 10);
-    k.cyl(barrel, 0.75, 0.82, 2.1, 0.9, yb + 1.1, zc + 0.9, "y", 10);
-    k.box(crate, 0, yb + 0.6, zc + 2.6, 2.8, 1.1, 1.6);
+    detailedCrate(k,paintMat,-.73,yb+.85,zc-2.5,1.9,1.6,2.2,h);
+    detailedCrate(k,paintMat,.85,yb+.7,zc-2.3,1.5,1.3,1.8,h+1);
+    detailedBarrel(k,paintMat,-.65,yb+1.08,zc+.6,.70,2.0,h);
+    detailedBarrel(k,paintMat,.9,yb+1.08,zc+.9,.70,2.0,h+1);
+    detailedCrate(k,paintMat,0,yb+.6,zc+2.6,2.8,1.1,1.6,h+2);
+    // Tie-downs are laid over the cargo and secured to side cleats.
+    for(const zz of [zc-2.5,zc+.75])k.rod(paintMat("#917956",.9,0),[-hw,yb+lowH+.34,zz],[hw,yb+lowH+.34,zz],.031,8);
   } else if (h % 2 === 0) {
-    for (let i = 0; i < 5; i++) k.rbox(sack, -0.8 + (i % 2) * 1.5, yb + 0.5 + Math.floor(i / 2) * 0.5, zc - 3 + i * 0.9, 1.3, 0.75, 1.9, 0.3, 0, 0.2 * (i % 3), 0);
+    for (let i = 0; i < 5; i++) wagonSack(k,paintMat,-.8+(i%2)*1.5,yb+.45+Math.floor(i/2)*.45,zc-3+i*.9,1.3,.75,1.85,i);
+  }
+  for(const sd of [-1,1]){
+    k.strut(iron,sd*(hw+.12),sz+.45,yb+.04,sz+.75,yb-.68,.10,.08);
+    k.rbox(iron,sd*(hw+.30),yb-.72,sz+.75,.55,.11,.52,.045);
+    k.rod(iron,[sd*(hw+.08),yb+.1,sz+.45],[sd*(hw+.08),sy+.42,sz+.45],.035,8);
   }
   rig.driver(sy+.10,sz);
   // Pole (tongue), doubletree, singletrees, neck yoke.
-  k=under;
+  k=rig.tongueKit;
   const tipZ = zf + 9.2;
   k.strut(gear, 0, zf + 0.5, rf + 0.35, tipZ, 3.9, 0.24, 0.26);
   k.box(gear, 0, rf + 0.55, zf + 1.6, 3.4, 0.16, 0.2);
@@ -452,9 +488,7 @@ function townRig(k, variant, h, rig) {
   }
   // Elliptic springs over each axle and a perch between them.
   for (const [zz, ry] of [[zr, rr], [zf, rf]]) {
-    const g = new THREE.TorusGeometry(0.42, 0.045, 4, 16);
-    g.scale(2.4, 0.42, 1);
-    k.place(F.iron(), g, 0, ry + 0.55, zz);
+    for(const sd of [-1,1])laminatedSpring(k,F.iron(),sd*1.05,ry+.47,zz,.80,.13,.21,5);
   }
   k.box(gear, 0, rr + 0.2, (zr + zf) / 2, 0.16, 0.14, zf - zr);
   const under=k;k=rig.bodyKit;
@@ -462,37 +496,58 @@ function townRig(k, variant, h, rig) {
   const len = surrey ? 7.6 : 5.6;
   const zc = (zr + zf) / 2 + 0.1;
   const yb = rr + 0.95;
-  k.box(body, 0, yb + 0.4, zc, 2.1, 0.85, len);
-  k.box(F.brass(), 0, yb + 0.86, zc, 2.16, 0.05, len + 0.04);
-  k.box(body, 0, yb + 1.0, zc + len / 2 - 0.05, 2.0, 1.1, 0.06, -0.28);
+  k.rbox(body,0,yb+.40,zc,3.25,.85,len,.19);
+  k.box(F.brass(), 0, yb + 0.86, zc, 3.29, 0.05, len + 0.04);
+  k.box(body, 0, yb + 1.0, zc + len / 2 - 0.05, 3.15, 1.1, 0.06, -0.28);
   const seats = surrey ? [zc + 0.9, zc - 2.0] : [zc - 0.9];
   for (const s of seats) {
-    k.rbox(leather, 0, yb + 1.15, s, 2.4, 0.42, 1.35, 0.12);
-    k.rbox(body, 0, yb + 0.95, s, 2.45, 0.3, 1.4, 0.08);
-    k.rbox(leather, 0, yb + 1.75, s - 0.7, 2.4, 0.95, 0.18, 0.08, -0.12);
-    for (const sd of [-1, 1]) k.box(body, sd * 1.2, yb + 1.5, s - 0.2, 0.08, 0.5, 1.0);
+    k.rbox(leather, 0, yb + 1.15, s, 3.25, 0.42, 1.35, 0.12);
+    k.rbox(body, 0, yb + 0.95, s, 3.28, 0.3, 1.4, 0.08);
+    k.rbox(leather, 0, yb + 1.75, s - 0.7, 3.25, 0.95, 0.18, 0.08, -0.12);
+    cabButtonTuft(k,paintMat,yb+1.75,s-.60,2.9,.72);
+    for (const sd of [-1, 1]){
+      k.rbox(body, sd * 1.61, yb + 1.5, s - 0.2, 0.095, 0.5, 1.0,.04);
+      k.rbox(F.iron(),sd*1.82,yb-.46,s+.40,.52,.11,.67,.045);
+      k.rod(F.iron(),[sd*1.53,yb+.14,s+.10],[sd*1.82,yb-.43,s+.40],.05,7);
+      // Hand rails and fine carriage lamps.
+      k.rod(F.brass(),[sd*1.65,yb+1.12,s+.36],[sd*1.65,yb+1.71,s+.36],.038,7);
+    }
   }
   if (surrey) {
     // Flat fringed canopy on four posts.
     const ty = yb + 4.0;
-    for (const sd of [-1, 1]) for (const pz of [zc + 1.8, zc - 2.7]) k.cyl(F.iron(), 0.04, 0.04, ty - yb - 1.0, sd * 1.15, (ty + yb + 1.0) / 2, pz, "y", 5);
-    k.rbox(top, 0, ty, zc - 0.45, 2.7, 0.14, 5.1, 0.05);
+    for (const sd of [-1, 1]) for (const pz of [zc + 1.8, zc - 2.7]) k.cyl(F.iron(), 0.04, 0.04, ty - yb - 1.0, sd * 1.60, (ty + yb + 1.0) / 2, pz, "y", 5);
+    k.rbox(top, 0, ty, zc - 0.45, 3.65, 0.18, 5.1, 0.05);
     const fringe = paintMat("#d8cdb0", 0.9, 0);
-    for (const sd of [-1, 1]) k.box(fringe, sd * 1.37, ty - 0.2, zc - 0.45, 0.04, 0.3, 5.1);
-    for (const ez of [zc + 2.1, zc - 3.0]) k.box(fringe, 0, ty - 0.2, ez, 2.75, 0.3, 0.04);
+    for (const sd of [-1, 1]){
+      k.box(fringe,sd*1.82,ty-.11,zc-.45,.035,.095,5.1);
+      for(let i=0;i<32;i++){const zz=zc-2.92+i*.16;k.rod(fringe,[sd*1.82,ty-.15,zz],[sd*1.82,ty-.36-.025*Math.sin(i*2.1),zz+.022],.018,5);}
+    }
+    for (const ez of [zc + 2.1, zc - 3.0]) k.box(fringe, 0, ty - 0.2, ez, 3.67, 0.3, 0.04);
   } else {
     // Folding leather top on bows, raised.
     const s = seats[0];
     const cy = yb + 2.15;
-    k.cyl(top, 1.22, 1.22, 1.5, 0, cy, s - 0.35, "z", 16, true, -Math.PI / 2, Math.PI);
-    k.box(top, 0, cy - 0.4, s - 1.1, 2.44, 0.8, 0.05);
-    const back = new THREE.CircleGeometry(1.22, 16, 0, Math.PI);
+    const hood=new THREE.CylinderGeometry(1.22,1.22,1.5,24,1,true,-Math.PI/2,Math.PI);
+    hood.rotateX(Math.PI/2);hood.scale(1.38,1,1);hood.translate(0,cy,s-.35);k.put(top,hood);
+    k.box(top, 0, cy - 0.4, s - 1.1, 3.34, 0.8, 0.05);
+    const back = new THREE.CircleGeometry(1.22,24,0,Math.PI);back.scale(1.38,1,1);
     k.place(top, back, 0, cy, s - 1.1);
-    for (const bz of [s - 1.05, s - 0.55, s + 0.35]) k.ring(F.iron(), 1.23, 0.03, 0, cy, bz, "z", 14, Math.PI);
-    for (const sd of [-1, 1]) k.strut(F.iron(), sd * 1.22, s + 0.4, cy, s - 0.2, yb + 1.2, 0.05, 0.05);
+    for (const bz of [s-1.05,s-.55,s+.35]){
+      const bow=new THREE.TorusGeometry(1.23,.028,5,24,Math.PI);bow.scale(1.38,1,1);bow.translate(0,cy,bz);k.put(F.iron(),bow);
+    }
+    for (const sd of [-1, 1]) k.strut(F.iron(), sd * 1.68, s + 0.4, cy, s - 0.2, yb + 1.2, 0.05, 0.05);
+  }
+  for(const sd of [-1,1]){
+    // Brass oil lamps mounted to the dash, glass and a tapered bonnet.
+    const xx=sd*1.66,yy=yb+1.52,zz=zc+len*.5-.18;
+    k.box(F.black(),xx,yy-.28,zz,.12,.60,.12);
+    k.rbox(F.brass(),xx,yy,zz,.29,.47,.27,.045);
+    k.box(F.lens(),xx,yy,zz+.145,.20,.29,.025);
+    k.cyl(F.brass(),.08,.17,.17,xx,yy+.30,zz,"y",10);
   }
   rig.driver(yb+1.37,seats[0],!surrey);
-  k=under;
+  k=rig.tongueKit;
   // Shafts to the horse, crossbar, whiffletree.
   const ys = yb + 0.15;
   for (const sd of [-1, 1]) k.strut(gear, sd * 1.05, zf + 0.2, ys, zf + 8.6, 3.95, 0.12, 0.14);
@@ -513,12 +568,13 @@ export function wagonKindFor(year, slot) {
 export function makeWagon(kind = "farm", seed = 0) {
   const g=new THREE.Group(),k=new Kit(),bodyKit=new Kit(),body=new THREE.Group();
   g.name=kind+" horse-drawn rig";body.name="wagon-body";g.add(body);
-  const wheels=[],horses=[],links=[],frontAxle=new THREE.Group();g.add(frontAxle);frontAxle.name="pivoting-front-axle";
-  let hands=[];
+  const wheels=[],horses=[],links=[],frontAxle=new THREE.Group(),tongueKit=new Kit();g.add(frontAxle);frontAxle.name="pivoting-front-axle";
+  let driver=null;
   const leather=F.leather(),harness=paintMat("#282019",.86,.04);
-  const rig={bodyKit,
+  const hitchPoint=(a)=>{frontAxle.updateMatrix();return a.clone().sub(frontAxle.position).applyMatrix4(frontAxle.matrix);};
+  const rig={bodyKit,tongueKit,
     frontAxle(z,y,len,r){
-      frontAxle.position.set(0,y,z);const a=new Kit();a.cyl(F.iron(),r,r,len,0,0,0,"x",10);a.addTo(frontAxle);
+      frontAxle.position.set(0,y,z);tongueKit.base.makeTranslation(0,-y,-z);const a=new Kit();a.cyl(F.iron(),r,r,len,0,0,0,"x",10);a.addTo(frontAxle);
     },
     wheel(x,y,z,r,opts){
       const wk=new Kit(new THREE.Matrix4().makeTranslation(-x,-y,-z)),wheel=new THREE.Group();
@@ -528,54 +584,48 @@ export function makeWagon(kind = "farm", seed = 0) {
       wheels.push({wheel,r,x});
     },
     driver(y,z,lowTop=false){
-      const dc=new THREE.Color(seed%2?"#41423e":"#454036"),coat=paintMat("#"+dc.getHexString(),.86,0),pants=paintMat("#393631",.92,0),skin=paintMat("#b78d73",.86,0),hat=paintMat("#292520",.8,0);
-      // Seat height is recorded by each wagon kit. Knees project forward
-      // and hands rest just above the dash, gripping the reins.
-      const x=-.29,hs=lowTop?.80:.90;
-      const torso=makeTorsoMenGeo("hi");torso.scale(hs,hs,hs);torso.translate(x,y-3.40*hs,z-.08);bodyKit.put(coat,torso);
-      const head=makeHeadGeo("hi");head.scale(lowTop?.79:.88,lowTop?.79:.88,lowTop?.79:.88);head.translate(x,y+(lowTop?1.24:1.46),z-.04);bodyKit.put(skin,head);
-      bodyKit.cyl(hat,.29,.31,.21,x,y+(lowTop?1.91:2.17),z-.06,"y",18);bodyKit.cyl(hat,.42,.43,.045,x,y+(lowTop?1.81:2.07),z-.06,"y",20);
-      for(const sd of [-1,1]){
-        bodyKit.rbox(pants,x+sd*.20,y+.12,z+.55,.35,.35,1.12,.12);
-        bodyKit.rbox(pants,x+sd*.20,y-.37,z+1.0,.27,.95,.28,.08);
-        bodyKit.rbox(F.black(),x+sd*.20,y-.84,z+1.16,.28,.23,.53,.05);
-        const hand=[x+sd*.24,y+.80,z+.96];
-        bodyKit.rod(coat,[x+sd*.45,y+1.12,z-.08],[x+sd*.44,y+.61,z+.40],.135,9);
-        bodyKit.rod(coat,[x+sd*.44,y+.61,z+.40],hand,.105,9);
-        bodyKit.sphere(skin,.115,...hand,.8,.82,1.27,12);
-        hands.push(new THREE.Vector3(...hand));
-      }
+      const scale=lowTop?.80:.90,x=-.29;
+      driver=makeSeatedPerson(body,paintMat,{x,y,z:z-.08,scale,seed,hat:true,foot:.91,
+        grips:[[-.24/scale,.80/scale,1.04/scale],[.24/scale,.80/scale,1.04/scale]]});
+      // Braced wooden footrest supports the driver's boots rather than leaving them suspended.
+      bodyKit.rbox(paintMat("#55422d",.9,0),x,y-scale*1.14,z+1.00,1.13,.095,.58,.025);
+      for(const side of [-1,1])bodyKit.rod(F.iron(),[x+side*.48,y-scale*1.14,z+.85],[x+side*.48,y-.12,z+.19],.043,8);
     },
     horse(x,z,coat,heavy,mode,s,attach){
-      const h=makeEquine(Kit,paintMat,{coat,heavy,mode,seed:s});h.root.position.set(x,0,z);g.add(h.root);horses.push(h);
+      const h=makeEquine(Kit,paintMat,{coat,heavy,mode,seed:s});h.root.position.set(x,-frontAxle.position.y,z-frontAxle.position.z);frontAxle.add(h.root);h.teamX=x;horses.push(h);
       for(const side of [-1,1]){
         const singletree=new THREE.Vector3(x+side*(mode==="team"?.92:.75),attach.singletreeY,attach.singletreeZ);
         const trace=movingLeather(g,harness,.037),rein=movingLeather(g,leather,.021),holdback=movingLeather(g,harness,.036);
-        links.push(()=>{trace.update(h.anchor("trace",side,g),singletree,.045);
-          const hand=hands[side<0?0:1]?.clone()||new THREE.Vector3(0,5,0);hand.applyMatrix4(body.matrix);
+        links.push(()=>{trace.update(h.anchor("trace",side,g),hitchPoint(singletree),.045);
+          const hand=driver?.grip(side,g)||new THREE.Vector3(0,5,0);
           rein.update(h.anchor("bit",side,g),hand,.24);
           const back=new THREE.Vector3(mode==="team"?x+side*.78:side*1.05,attach.singletreeY+.28,attach.singletreeZ+.40);
-          holdback.update(h.anchor("breech",side,g),back,.09);
+          holdback.update(h.anchor("breech",side,g),hitchPoint(back),.09);
         });
       }
       if(mode==="team"){
         const link=movingLeather(g,harness,.043);
-        links.push(()=>link.update(h.anchor("yoke",x<0?1:-1,g),new THREE.Vector3(x,attach.yokeY,attach.yokeZ),.045));
+        links.push(()=>link.update(h.anchor("yoke",x<0?1:-1,g),hitchPoint(new THREE.Vector3(x,attach.yokeY,attach.yokeZ)),.045));
       } else for(const side of [-1,1]){
         const tug=movingLeather(g,harness,.040);
-        links.push(()=>tug.update(h.anchor("breech",side,g),new THREE.Vector3(side*1.05,3.65,z+.30),.075));
+        links.push(()=>tug.update(h.anchor("breech",side,g),hitchPoint(new THREE.Vector3(side*1.05,3.65,z+.30)),.075));
       }
     }
   };
   if(kind==="buggy"||kind==="surrey")townRig(k,kind,seed,rig);else farmWagon(k,kind,seed,rig);
-  k.addTo(g);bodyKit.addTo(body);
-  g.userData.equineRig={kind,wheels,horses,links,update(t,distance=0,speed=0,curvature=0,turnRadians=0){
+  k.addTo(g);bodyKit.addTo(body);tongueKit.addTo(frontAxle);
+  g.userData.equineRig={kind,wheels,horses,links,driver,update(t,distance=0,speed=0,curvature=0,turnRadians=0){
     frontAxle.rotation.y=Math.max(-.47,Math.min(.47,Math.atan(curvature*6.2)));
     for(const {wheel,r,x} of wheels)wheel.rotation.x=wheelAngle(distance-turnRadians*x,r);
     const spring=kind==="buggy"||kind==="surrey"?1:.32;
     body.position.y=spring*Math.min(speed/4,1)*.034*Math.sin(distance*3.8);
     body.rotation.z=spring*Math.min(speed/4,1)*.007*Math.sin(distance*2.1);body.updateMatrix();
-    for(const h of horses)h.update(t,distance,speed);
+    for(const h of horses)h.update(t,distance-turnRadians*h.teamX,speed*Math.max(.65,1-h.teamX*curvature));
+    if(driver){
+     const scale=driver.root.scale.x,shift=.021*Math.sin(t*1.35+seed),lift=.025*Math.sin(t*1.76+seed);
+     driver.setGrips([-1,1].map(side=>new THREE.Vector3(side*.24/scale+shift,.80/scale+lift,1.04/scale-.025*Math.sin(t*1.1+seed))));
+     driver.update(t,speed);
+    }
     for(const link of links)link();
   }};
   g.userData.equineRig.update(0);return g;
@@ -593,19 +643,58 @@ export function makeHorse(seed = 0) {
 // Left-hand drive puts the driver at +x (car faces +z); brass-era cars were often right-hand
 // drive. Every builder returns the car's overall length for curb spacing.
 
+// Clip combined prewar body/cabin silhouette at its beltline before installing a hollow cabin.
+function lowerAutomobileProfile(k,style,mat,shape,width,x0=0,bevel=.1,segments=10){
+ const belt=cabinSpec(style)[0]-.04,points=shape.getPoints(segments),out=[];
+ for(let i=0;i<points.length;i++){
+  const a=points[i],b=points[(i+1)%points.length],aIn=a.y<=belt,bIn=b.y<=belt;
+  if(aIn)out.push(a);
+  if(aIn!==bIn){const t=(belt-a.y)/(b.y-a.y);out.push(new THREE.Vector2(a.x+(b.x-a.x)*t,belt));}
+ }
+ if(out.length>2)k.profile(mat,new THREE.Shape(out),width,x0,bevel,segments);
+}
+function captureAutomobileWheel(k,x,y,z,r,draw){
+ const pivot=new THREE.Group(),spin=new THREE.Group(),local=new Kit(new THREE.Matrix4().makeTranslation(-x,-y,-z));
+ draw(local);local.addTo(spin);pivot.position.set(x,y,z);pivot.add(spin);k.carRig.root.add(pivot);
+ k.carRig.wheels.push({pivot,spin,r,x,...k.captureRoadWheel});
+}
+export function makeMovingCar(style,pal,seed=0){
+ const root=new THREE.Group(),body=new THREE.Group(),kit=new Kit(),wheels=[];
+ root.add(body);kit.carRig={root,body,wheels};
+ const length=buildCarInto(kit,style,pal);kit.addTo(body);const driver=addCarDriver(body,style,paintMat,seed,kit.carRig.steering);
+ const passenger=seed%3===0?addCarPassenger(body,style,paintMat,seed):null;
+ const brakeMaterials=[];body.traverse(o=>{if(o.isMesh&&o.material===F.tail()){o.material=o.material.clone();brakeMaterials.push(o.material);}});
+ root.userData.automobileRig={style,length,wheels,brakeMaterials,driver,passenger,steering:kit.carRig.steering,update(pose){
+  for(const w of wheels){const {angle,steer}=automobileWheelState(pose.distance,w.r,w.x,w.wheelbase,pose.curvature,pose.turnRadians,w.front);w.spin.rotation.x=angle;w.pivot.rotation.y=steer;}
+  body.position.y=.022*Math.min(pose.speed/10,1)*Math.sin(pose.distance*3.7);
+  body.rotation.x=.003*(pose.acceleration||0)+.003*Math.sin(pose.distance*1.9)*Math.min(pose.speed/12,1);
+  body.rotation.z=-Math.max(-.026,Math.min(.026,pose.curvature*pose.speed*.021));
+  const steeringAngle=Math.max(-1.1,Math.min(1.1,(pose.curvature||0)*(wheels[0]?.wheelbase||8)*2.9));
+  driver.steer?.(steeringAngle);driver.update((pose.elapsed??(pose.distance||0)/5),pose.speed,steeringAngle);
+  passenger?.update(pose.elapsed??(pose.distance||0)/5,pose.speed);
+  for(const m of brakeMaterials)m.emissiveIntensity=(pose.acceleration||0)<-.8?1.55:.24;
+ }};
+ return root;
+}
+
 function fourWheels(k, track, zf, zr, fn) {
-  for (const x of [-track, track]) for (const z of [zf, zr]) fn(x, z);
+  for (const x of [-track, track]) for (const z of [zf, zr]) {
+    if(k.carRig){k.captureRoadWheel={front:z===zf,wheelbase:zf-zr};}
+    try{fn(x,z);}finally{k.captureRoadWheel=null;}
+  }
 }
 
 function steering(k, x, y, z, r, rimMat) {
-  const g = new THREE.TorusGeometry(r, 0.045, 5, 16);
-  k.place(rimMat, g, x, y, z, -2.25);
-  k.rod(F.black(), [x, y, z], [x, y - 0.9, z + 1.0], 0.05, 5);
+  steeringAssembly(k,{x,y,z,r,tilt:-2.25,material:rimMat,metal:F.brass(),shaft:F.black()});
 }
 
 function headlamp(k, x, y, z, r, shell, len = 0.5) {
   k.cyl(shell, r, r * 0.85, len, x, y, z, "z", 12);
-  k.cyl(F.lens(), r * 0.88, r * 0.88, 0.04, x, y, z + len / 2 + 0.01, "z", 12);
+  const faceZ=z+len/2+.02;
+  k.ring(shell,r*.92,.032,x,y,faceZ,"z",24);
+  k.sphere(F.lens(),r*.86,x,y,faceZ,1,1,.15,20);
+  const lensR=r*.80,flute=paintMat("#d1cbb9",.27,.25);
+  for(let i=-3;i<=3;i++){const dx=i*lensR/4.4,dy=Math.sqrt(lensR*lensR-dx*dx);k.rod(flute,[x+dx,y-dy*.83,faceZ+.06],[x+dx,y+dy*.83,faceZ+.06],.009,5);}
 }
 
 function plate(k, z, y, faceSign) {
@@ -616,7 +705,7 @@ function plate(k, z, y, faceSign) {
 // (about 1909-1913): 32-34 inch wood artillery wheels, brass radiator and lamps.
 function brassCar(k, kind, pal) {
   const tour = kind === "touring";
-  const body = paintMat(pal.body, 0.38, 0.2);
+  const body = automobilePaint(pal.body, 0.38, 0.2);
   const trim = paintMat(pal.accent || "#141414", 0.5, 0.2);
   const wood = paintMat("#b0834a", 0.55, 0.05);
   const r = tour ? 1.42 : 1.32;
@@ -633,7 +722,9 @@ function brassCar(k, kind, pal) {
   const zRad = zf + 1.05;
   const hoodLen = tour ? 2.6 : 1.8;
   k.rbox(F.brass(), 0, 3.0, zRad, 2.35, 1.85, 0.3, 0.1);
-  k.box(paintMat("#2a2725", 0.8, 0.2), 0, 3.0, zRad + 0.12, 2.0, 1.5, 0.1);
+  k.box(paintMat("#2a2725",0.8,0.2),0,3.0,zRad+.12,2,1.5,.10);
+  for(let i=-8;i<=8;i++)k.box(F.brass(),i*.105,3.0,zRad+.179,.019,1.43,.025);
+  k.cyl(F.brass(),.12,.15,.18,0,4.01,zRad,"y",12);
   k.rbox(body, 0, 2.95, zRad - 0.15 - hoodLen / 2, 2.2, 1.35, hoodLen, 0.22);
   const zDash = zRad - 0.15 - hoodLen;
   k.box(wood, 0, 3.0, zDash, 3.4, 1.5, 0.12);
@@ -655,7 +746,7 @@ function brassCar(k, kind, pal) {
     k.rbox(F.leather(), 0, 4.15, -3.6, 3.9, 0.45, 1.9, 0.12);
     k.rbox(F.leather(), 0, 4.75, -4.75, 4.1, 1.5, 0.45, 0.18, -0.15);
     // Upright windshield in a brass frame and the folded top at the back.
-    k.box(F.glass(), 0, 4.55, zDash - 0.05, 3.3, 1.5, 0.05);
+    k.box(automobileGlass(), 0, 4.55, zDash - 0.05, 3.3, 1.5, 0.05);
     k.box(F.brass(), 0, 5.32, zDash - 0.05, 3.4, 0.07, 0.08);
     k.box(F.brass(), 0, 3.8, zDash - 0.05, 3.4, 0.07, 0.08);
     for (const sd of [-1, 1]) k.box(F.brass(), sd * 1.68, 4.55, zDash - 0.05, 0.07, 1.6, 0.08);
@@ -686,7 +777,7 @@ function brassCar(k, kind, pal) {
 // brass: the 1909-1916 car with the brass radiator shell, brass lamp rims, and a flat dash
 // (no curved cowl); without it, the 1917-1927 black-shell car.
 function modelT(k, pal, brass = false) {
-  const body = paintMat(pal.body, 0.4, 0.15);
+  const body = automobilePaint(pal.body, 0.4, 0.15);
   const black = F.black();
   const wood = paintMat("#5a4027", 0.6, 0.05);
   const r = 1.25;
@@ -702,7 +793,9 @@ function modelT(k, pal, brass = false) {
   for (const sd of [-1, 1]) k.box(black, sd * 1.25, 1.6, 0, 0.14, 0.3, 10.6);
   // Black radiator shell, tall narrow hood, curved cowl (1917 on).
   k.rbox(brass ? F.brass() : body, 0, 2.95, 5.25, 2.25, 1.95, 0.32, 0.12);
-  k.box(paintMat("#2b2926", 0.85, 0.2), 0, 2.85, 5.4, 1.85, 1.5, 0.05);
+  k.box(paintMat("#2b2926",0.85,0.2),0,2.85,5.4,1.85,1.5,.05);
+  for(let i=-7;i<=7;i++)k.box(brass?F.brass():F.iron(),i*.112,2.85,5.434,.018,1.43,.018);
+  k.cyl(brass?F.brass():F.nickel(),.095,.13,.15,0,4.04,5.25,"y",12);
   k.rbox(body, 0, 2.9, 3.75, 2.1, 1.25, 2.8, 0.2);
   if (brass) k.box(paintMat("#3a2a1c", 0.6, 0.05), 0, 3.0, 2.3, 3.4, 1.85, 0.12);
   else k.profile(body, shp([["M", 1.15, 2.1], ["L", 2.4, 2.1], ["L", 2.4, 3.55], ["Q", 1.9, 3.95, 1.15, 4.0], ["L", 1.15, 2.1]]), 3.4, 0, 0.18);
@@ -711,7 +804,7 @@ function modelT(k, pal, brass = false) {
   k.rbox(F.leather(), 0, 4.2, -0.3, 3.9, 1.0, 0.4, 0.12, -0.1);
   k.rbox(F.leather(), 0, 4.45, -4.6, 4.0, 1.3, 0.4, 0.12, -0.12);
   // Two-piece windshield and the folding top raised on its bows.
-  k.box(F.glass(), 0, 4.95, 1.1, 3.6, 1.8, 0.05);
+  k.box(automobileGlass(), 0, 4.95, 1.1, 3.6, 1.8, 0.05);
   k.box(black, 0, 4.95, 1.1, 3.7, 0.06, 0.08);
   for (const sd of [-1, 1]) k.box(black, sd * 1.82, 5.0, 1.12, 0.07, 2.0, 0.09);
   const topY = 6.75;
@@ -737,7 +830,7 @@ function modelT(k, pal, brass = false) {
 // Closed two-door sedan of the later 1920s (Model A / Chevrolet type): upright cabin,
 // nickel radiator shell, bowl headlamps on a tie bar, wire wheels, spare at the back.
 function sedan20s(k, pal) {
-  const body = paintMat(pal.body, 0.36, 0.2);
+  const body = automobilePaint(pal.body, 0.36, 0.2);
   const fm = paintMat("#141414", 0.4, 0.2);
   const r = 1.2;
   const track = 2.35;
@@ -758,12 +851,7 @@ function sedan20s(k, pal) {
     k.cyl(F.lens(), 0.36, 0.36, 0.03, sd * 1.15, 3.2, 6.27, "z", 12);
   }
   // One-piece body and cabin in side profile; window glass let into it.
-  k.profile(body, shp([["M", -5.55, 1.85], ["L", 2.05, 1.85], ["L", 2.05, 3.65], ["L", 1.75, 4.0], ["L", 1.55, 6.0], ["L", -3.5, 6.05], ["Q", -4.3, 6.02, -4.45, 5.3], ["L", -4.7, 3.75], ["Q", -5.6, 3.6, -5.55, 1.85]]), 4.55, 0, 0.14);
-  k.profile(F.glass(), shp([["M", 1.35, 4.2], ["L", 1.25, 5.65], ["L", -1.1, 5.65], ["L", -1.1, 4.2], ["L", 1.35, 4.2]]), 4.62, 0, 0);
-  k.profile(F.glass(), shp([["M", -1.45, 4.2], ["L", -1.45, 5.65], ["L", -3.4, 5.65], ["Q", -3.95, 5.6, -4.0, 4.95], ["L", -4.1, 4.2], ["L", -1.45, 4.2]]), 4.62, 0, 0);
-  k.box(F.glass(), 0, 5.0, 1.67, 3.8, 1.5, 0.05, -0.1);
-  k.box(F.glass(), 0, 5.05, -4.47, 1.6, 0.6, 0.05);
-  k.box(paintMat("#191919", 0.7, 0.05), 0, 6.06, -1.1, 3.9, 0.06, 4.6);
+  lowerAutomobileProfile(k,"sedan20s",body, shp([["M", -5.55, 1.85], ["L", 2.05, 1.85], ["L", 2.05, 3.65], ["L", 1.75, 4.0], ["L", 1.55, 6.0], ["L", -3.5, 6.05], ["Q", -4.3, 6.02, -4.45, 5.3], ["L", -4.7, 3.75], ["Q", -5.6, 3.6, -5.55, 1.85]]), 4.55, 0, 0.14);
   k.box(F.chrome(), 0, 3.75, -1.2, 4.6, 0.05, 6.6);
   // Fenders, running boards, bumpers, spare tyre.
   for (const sd of [-1, 1]) {
@@ -784,7 +872,7 @@ function sedan20s(k, pal) {
 // Reference: The Henry Ford, Ford Model A Tudor Sedan, March 1930 (artifact 177168),
 // and 1931 Ford Model A Deluxe Tudor Sedan (artifact 285165). Approximate geometry.
 function sedan31(k, pal) {
-  const body=paintMat(pal.body,.41,.18);
+  const body=automobilePaint(pal.body,.41,.18);
   const black=paintMat("#171716",.43,.16);
   const rubber=paintMat("#242323",.85,0);
   const rim=paintMat(pal.wheel||"#222321",.48,.2);
@@ -801,7 +889,19 @@ function sedan31(k, pal) {
   for(let j=-8;j<=8;j++)k.box(paintMat("#3b3b36",.65,.2),j*.1,3.14,5.97,.026,1.94,.035);
   k.rbox(body,0,3.14,3.76,2.34,1.84,3.82,.16);
   k.box(black,0,4.07,3.78,.04,.025,3.45);
-  for(let i=0;i<12;i++)for(const sd of [-1,1])k.box(black,sd*1.18,3.09,4.83-i*.15,.034,.75,.055);
+  for(let i=0;i<12;i++)for(const sd of [-1,1]){
+    const z=4.83-i*.15;
+    k.box(black,sd*1.18,3.09,z,.034,.75,.055);
+    k.rbox(body,sd*1.206,3.09,z-.044,.07,.69,.060,.021);
+  }
+  for(const sd of [-1,1]){
+    // Hood hinge and paired spring-loaded fasteners, visibly separate metal pieces.
+    k.rod(nickel,[sd*1.16,3.59,1.99],[sd*1.16,3.59,5.50],.021,8);
+    for(const z of [2.24,5.23]){
+     k.rbox(black,sd*1.20,2.55,z,.08,.33,.16,.027);
+     k.rod(nickel,[sd*1.25,2.41,z],[sd*1.25,2.71,z],.026,8);
+    }
+  }
   k.cyl(nickel,.11,.12,.16,0,4.47,5.75,"y",12);
   k.rod(black,[-1.57,3.67,5.72],[1.57,3.67,5.72],.062);
   for(const sd of [-1,1]){
@@ -811,15 +911,9 @@ function sedan31(k, pal) {
     k.box(rubber,sd*2.42,1.27,-.04,1.02,.11,5.25);
   }
   // Squared passenger compartment. Curved roof edges and a canvas roof insert.
-  k.profile(body,shp([["M",-5.48,1.75],["L",2.0,1.75],["L",2.0,3.65],["L",1.7,4.13],["L",1.46,5.87],["Q",1.38,6.13,.99,6.16],["L",-3.52,6.16],["Q",-4.55,6.12,-4.67,5.32],["L",-4.94,3.72],["Q",-5.5,3.55,-5.48,1.75]]),4.35,0,.13);
-  const glass=F.glass(), trim=paintMat("#292823",.5,.1);
-  k.profile(glass,shp([["M",1.41,4.22],["L",1.19,5.82],["L",-1.03,5.82],["L",-1.03,4.22],["L",1.41,4.22]]),4.42,0,0);
-  k.profile(glass,shp([["M",-1.30,4.22],["L",-1.30,5.82],["L",-3.38,5.82],["Q",-4.0,5.78,-4.13,5.27],["L",-4.33,4.22],["L",-1.30,4.22]]),4.42,0,0);
-  k.box(glass,0,5.02,1.55,3.75,1.53,.045,-.12);
+  lowerAutomobileProfile(k,"sedan31",body,shp([["M",-5.48,1.75],["L",2.0,1.75],["L",2.0,3.65],["L",1.7,4.13],["L",1.46,5.87],["Q",1.38,6.13,.99,6.16],["L",-3.52,6.16],["Q",-4.55,6.12,-4.67,5.32],["L",-4.94,3.72],["Q",-5.5,3.55,-5.48,1.75]]),4.35,0,.13);
+  const trim=paintMat("#292823",.5,.1);
   k.box(trim,0,5.02,1.59,.065,1.52,.07,-.12);
-  k.rbox(glass,0,5.02,-4.73,2.7,.83,.085,.13,.16);
-  k.rbox(black,0,6.18,-1.12,3.93,.09,4.35,.04);
-  k.rbox(body,0,5.99,1.61,4.36,.23,.58,.08);
   for(const sd of [-1,1]){
     const x=sd*2.20;
     k.box(trim,x,3.91,-1.38,.045,.065,6.40);
@@ -841,8 +935,8 @@ function sedan31(k, pal) {
 // louvred hood, sloped windshield, deep valanced fenders with running boards, bullet
 // headlamps on the grille bar, wire wheels with big hubcaps, and the spare on the back.
 function sedan34(k, pal) {
-  const body = paintMat(pal.body, 0.32, 0.28);
-  const fm = paintMat(pal.fender || pal.body, 0.32, 0.28);
+  const body = automobilePaint(pal.body, 0.32, 0.28);
+  const fm = automobilePaint(pal.fender || pal.body, 0.32, 0.28);
   const r = 1.18;
   const track = 2.3;
   const zf = 4.65;
@@ -858,11 +952,7 @@ function sedan34(k, pal) {
   k.rbox(body, 0, 3.55, 4.6, 2.55, 1.75, 3.9, 0.3);
   for (let i = 0; i < 4; i++) for (const sd of [-1, 1]) k.box(paintMat("#1c1c1c", 0.6, 0.2), sd * 1.29, 3.75 - i * 0.32, 4.35, 0.02, 0.08, 1.6);
   // Body and cabin in one side profile: sloped windshield, rounded back with a small bustle.
-  k.profile(body, shp([["M", -6.3, 1.85], ["L", 2.75, 1.85], ["L", 2.75, 4.35], ["L", 2.45, 4.5], ["L", 1.6, 6.05], ["L", -2.6, 6.15], ["Q", -4.4, 6.1, -5.15, 4.6], ["Q", -6.1, 4.25, -6.45, 3.1], ["L", -6.3, 1.85]]), 4.75, 0, 0.2, 10);
-  k.profile(F.glass(), shp([["M", 1.25, 4.6], ["L", 0.65, 5.75], ["L", -1.55, 5.8], ["L", -1.55, 4.6], ["L", 1.25, 4.6]]), 4.82, 0, 0);
-  k.profile(F.glass(), shp([["M", -1.85, 4.6], ["L", -1.85, 5.8], ["L", -2.7, 5.82], ["Q", -3.8, 5.7, -4.3, 4.6], ["L", -1.85, 4.6]]), 4.82, 0, 0);
-  k.profile(F.glass(), shp([["M", 2.42, 4.5], ["L", 1.6, 6.05], ["L", 1.45, 6.0], ["L", 2.25, 4.5], ["L", 2.42, 4.5]]), 4.1, 0, 0.02);
-  k.box(F.glass(), 0, 5.1, -5.0, 1.8, 0.5, 0.05, 0.6);
+  lowerAutomobileProfile(k,"sedan34",body, shp([["M", -6.3, 1.85], ["L", 2.75, 1.85], ["L", 2.75, 4.35], ["L", 2.45, 4.5], ["L", 1.6, 6.05], ["L", -2.6, 6.15], ["Q", -4.4, 6.1, -5.15, 4.6], ["Q", -6.1, 4.25, -6.45, 3.1], ["L", -6.3, 1.85]]), 4.75, 0, 0.2, 10);
   k.box(F.chrome(), 0, 4.4, -1.6, 4.85, 0.05, 8.6);
   // Valanced fenders (no pontoon yet), running boards, bullet lamps on the grille bar.
   for (const sd of [-1, 1]) {
@@ -884,7 +974,7 @@ function sedan34(k, pal) {
 // Closed-cab pickup of about 1928-1931 (Ford Model A type): nickel radiator shell, bowl
 // headlamps on a tie bar, upright cab, crescent fenders, wire wheels, wooden-floored bed.
 function pickupA(k, pal) {
-  const body = paintMat(pal.body, 0.38, 0.2);
+  const body = automobilePaint(pal.body, 0.38, 0.2);
   const fm = paintMat("#141414", 0.4, 0.2);
   const r = 1.18;
   const track = 2.3;
@@ -906,11 +996,8 @@ function pickupA(k, pal) {
   // Upright cab with a flat windshield and a short visor.
   const zc0 = 2.05;
   const zc1 = -1.35;
-  k.profile(body, shp([["M", zc1, 1.85], ["L", zc0, 1.85], ["L", zc0, 3.65], ["L", zc0 - 0.2, 4.0], ["L", zc0 - 0.35, 6.0], ["L", zc1 + 0.3, 6.05], ["Q", zc1, 6.0, zc1, 5.6], ["L", zc1, 1.85]]), 4.5, 0, 0.12);
-  k.profile(F.glass(), shp([["M", zc0 - 0.6, 4.2], ["L", zc0 - 0.65, 5.6], ["L", zc1 + 0.4, 5.6], ["L", zc1 + 0.4, 4.2], ["L", zc0 - 0.6, 4.2]]), 4.56, 0, 0);
-  k.box(F.glass(), 0, 5.0, zc0 - 0.3, 3.8, 1.5, 0.05);
+  lowerAutomobileProfile(k,"pickupA",body, shp([["M", zc1, 1.85], ["L", zc0, 1.85], ["L", zc0, 3.65], ["L", zc0 - 0.2, 4.0], ["L", zc0 - 0.35, 6.0], ["L", zc1 + 0.3, 6.05], ["Q", zc1, 6.0, zc1, 5.6], ["L", zc1, 1.85]]), 4.5, 0, 0.12);
   k.box(paintMat("#191919", 0.7, 0.05), 0, 6.08, zc0 - 0.25, 4.4, 0.06, 0.6);
-  k.box(F.glass(), 0, 5.1, zc1 - 0.02, 2.2, 0.55, 0.05);
   // Bed: wooden floor, steel sides, tailgate.
   const zb0 = zc1 - 0.25;
   const zb1 = zr - 1.9;
@@ -934,20 +1021,16 @@ function pickupA(k, pal) {
 // Streamlined sedan of about 1936-1948: rounded body, pontoon fenders with lamps, running
 // boards, waterfall grille, pressed-steel wheels with hubcaps.
 function rounded40s(k, pal) {
-  const body = paintMat(pal.body, 0.3, 0.3);
+  const body = automobilePaint(pal.body, 0.3, 0.3);
   const r = 1.18;
   const track = 2.42;
   const zf = 4.8;
   const zr = -4.9;
-  fourWheels(k, track, zf, zr, (x, z) => discWheel(k, x, r, z, r, 0.55, { cap: 0.4, whitewall: pal.whitewall ? 0.82 : 0, rim: paintMat(pal.body, 0.35, 0.3) }));
+  fourWheels(k, track, zf, zr, (x, z) => discWheel(k, x, r, z, r, 0.55, { cap: 0.4, whitewall: pal.whitewall ? 0.82 : 0, rim: automobilePaint(pal.body, 0.35, 0.3) }));
   k.profile(body, shp([["M", -7.55, 1.6], ["W", zr, r, 1.42, 1.6], ["W", zf, r, 1.42, 1.6], ["L", 7.45, 1.6], ["Q", 7.85, 2.6, 7.35, 3.35], ["Q", 6.9, 3.6, 5.0, 3.75], ["L", 2.0, 3.95], ["L", 1.4, 4.0], ["L", -4.6, 4.0], ["Q", -6.6, 3.85, -7.45, 2.9], ["Q", -7.75, 2.3, -7.55, 1.6]]), 4.6, 0, 0.3, 12);
-  k.profile(body, shp([["M", 1.5, 3.9], ["Q", 0.4, 5.25, -0.6, 5.5], ["Q", -2.4, 5.75, -3.6, 5.35], ["Q", -4.6, 4.8, -5.1, 3.9], ["L", 1.5, 3.9]]), 4.2, 0, 0.25, 12);
-  k.profile(F.glass(), shp([["M", 0.95, 4.25], ["Q", 0.2, 5.1, -0.5, 5.25], ["L", -1.55, 5.3], ["L", -1.55, 4.25], ["L", 0.95, 4.25]]), 4.72, 0, 0);
-  k.profile(F.glass(), shp([["M", -1.85, 4.25], ["L", -1.85, 5.3], ["L", -3.3, 5.2], ["Q", -4.0, 4.85, -4.25, 4.25], ["L", -1.85, 4.25]]), 4.72, 0, 0);
-  k.profile(F.glass(), shp([["M", 1.62, 4.0], ["Q", 0.5, 5.33, -0.45, 5.6], ["L", -0.55, 5.48], ["Q", 0.42, 5.2, 1.45, 3.98], ["L", 1.62, 4.0]]), 3.7, 0, 0.02);
-  k.box(F.glass(), 0, 4.75, -4.35, 2.4, 0.65, 0.05, 0.8);
+  crownedPanel(k,body,[[1.55,1.93,3.99,.02],[3.55,1.94,3.86,.20],[5.45,1.68,3.74,.22],[6.80,1.24,3.51,.15],[7.34,.70,3.32,.06]]);
   // Pontoon fenders, with headlamps faired into the front pair.
-  const fm = paintMat(pal.fender || pal.body, 0.3, 0.3);
+  const fm = automobilePaint(pal.fender || pal.body, 0.3, 0.3);
   for (const sd of [-1, 1]) {
     const x = sd * 2.5;
     k.profile(fm, shp([["M", zf + 2.05, 1.5], ["Q", zf + 2.25, 2.85, zf + 0.5, 3.05], ["Q", zf - 1.3, 3.05, zf - 2.5, 1.75], ["L", zf - 2.5, 1.35], ["W", zf, r, 1.38, 1.35], ["L", zf + 2.05, 1.5]]), 1.15, x, 0.18, 12);
@@ -971,8 +1054,8 @@ function rounded40s(k, pal) {
 
 // Envelope-body sedan of about 1949-1956: slab sides, two-tone roof, skirts, whitewalls.
 function fifties(k, pal) {
-  const body = paintMat(pal.body, 0.28, 0.3);
-  const roof = paintMat(pal.accent || pal.body, 0.28, 0.3);
+  const body = automobilePaint(pal.body, 0.28, 0.3);
+  const roof = automobilePaint(pal.accent || pal.body, 0.28, 0.3);
   const r = 1.15;
   const track = 2.5;
   const zf = 4.85;
@@ -981,11 +1064,8 @@ function fifties(k, pal) {
   fourWheels(k, track, zf, zr, (x, z) => discWheel(k, x, r, z, r, 0.6, { cap: 0.45, whitewall: 0.78, trim: true }));
   const rear = skirt ? [["L", zr - 1.4, 1.45], ["L", zr - 1.3, 1.95], ["L", zr + 1.3, 1.95], ["L", zr + 1.4, 1.45]] : [["W", zr, r, 1.38, 1.45]];
   k.profile(body, shp([["M", -8.45, 1.45], ...rear, ["W", zf, r, 1.38, 1.45], ["L", 8.3, 1.45], ["Q", 8.6, 2.0, 8.45, 2.85], ["Q", 8.2, 3.35, 7.2, 3.4], ["L", 1.8, 3.6], ["L", -5.1, 3.6], ["L", -8.1, 3.45], ["Q", -8.6, 3.3, -8.55, 2.4], ["L", -8.45, 1.45]]), 5.5, 0, 0.3, 12);
-  k.profile(roof, shp([["M", 1.55, 3.5], ["Q", 0.5, 4.75, -0.3, 4.95], ["L", -3.4, 5.0], ["Q", -4.4, 4.85, -5.2, 3.5], ["L", 1.55, 3.5]]), 4.8, 0, 0.22, 12);
-  k.profile(F.glass(), shp([["M", 1.05, 3.75], ["Q", 0.35, 4.6, -0.3, 4.72], ["L", -1.6, 4.75], ["L", -1.6, 3.75], ["L", 1.05, 3.75]]), 5.26, 0, 0);
-  k.profile(F.glass(), shp([["M", -1.9, 3.75], ["L", -1.9, 4.75], ["L", -3.35, 4.75], ["Q", -4.0, 4.5, -4.5, 3.75], ["L", -1.9, 3.75]]), 5.26, 0, 0);
-  k.profile(F.glass(), shp([["M", 1.68, 3.6], ["Q", 0.62, 4.82, -0.2, 5.05], ["L", -0.3, 4.92], ["Q", 0.52, 4.7, 1.5, 3.58], ["L", 1.68, 3.6]]), 4.4, 0, 0.02);
-  k.box(F.glass(), 0, 4.3, -4.7, 3.2, 0.8, 0.05, 1.0);
+  crownedPanel(k,body,[[1.78,2.44,3.60,.03],[3.80,2.49,3.56,.15],[6.20,2.36,3.48,.18],[7.55,1.98,3.37,.12],[8.22,1.26,3.21,.05]]);
+  crownedPanel(k,body,[[-8.08,2.18,3.45,.03],[-6.70,2.43,3.55,.10],[-5.07,2.46,3.60,.05]]);
   // Heavy chrome: toothy grille, bumpers with guards, side spear, hood ornament.
   k.rbox(F.chrome(), 0, 2.35, 8.8, 4.6, 0.75, 0.22, 0.1);
   for (let i = -3; i <= 3; i++) k.sphere(F.chrome(), 0.13, i * 0.55, 2.1, 8.95, 1, 1.4, 1, 6);
@@ -1005,49 +1085,79 @@ function fifties(k, pal) {
 
 // Late-1950s finned sedan (about 1957-1962): long, low, wraparound windshield, quad lamps.
 function finned(k, pal) {
-  const body = paintMat(pal.body, 0.26, 0.32);
-  const roof = paintMat(pal.accent || pal.body, 0.26, 0.32);
-  const r = 1.1;
-  const track = 2.55;
-  const zf = 5.0;
-  const zr = -5.05;
-  fourWheels(k, track, zf, zr, (x, z) => discWheel(k, x, r, z, r, 0.6, { cap: 0.6, whitewall: 0.8, trim: true }));
-  k.profile(body, shp([["M", -9.0, 1.35], ["W", zr, r, 1.33, 1.35], ["W", zf, r, 1.33, 1.35], ["L", 8.9, 1.35], ["L", 9.05, 2.75], ["L", 8.6, 3.05], ["L", 1.9, 3.2], ["L", -5.6, 3.2], ["L", -8.55, 3.95], ["L", -9.1, 3.7], ["L", -9.05, 1.35]]), 6.0, 0, 0.18, 10);
-  k.profile(roof, shp([["M", 2.05, 3.15], ["L", 0.3, 4.4], ["L", -3.3, 4.48], ["L", -4.9, 3.15], ["L", 2.05, 3.15]]), 5.0, 0, 0.18);
-  k.profile(F.glass(), shp([["M", 1.65, 3.3], ["L", 0.35, 4.25], ["L", -3.15, 4.3], ["L", -4.4, 3.3], ["L", 1.65, 3.3]]), 5.38, 0, 0);
-  k.profile(F.glass(), shp([["M", 2.12, 3.18], ["L", 0.35, 4.48], ["L", 0.25, 4.38], ["L", 1.95, 3.15], ["L", 2.12, 3.18]]), 4.9, 0, 0.03);
-  k.box(roof, 0, 3.8, -1.4, 5.42, 1.0, 0.25);
-  for (const sd of [-1, 1]) {
-    k.box(F.chrome(), sd * 3.01, 2.55, -0.3, 0.04, 0.1, 15.5);
-    k.box(F.chrome(), sd * 3.01, 2.3, -6.5, 0.04, 0.5, 3.4);
-    k.rbox(F.tail(), sd * 2.55, 3.5, -9.28, 0.55, 0.35, 0.12, 0.05);
-    for (const dx of [0.62, 1.38]) {
-      k.cyl(F.chrome(), 0.3, 0.3, 0.2, sd * (1.5 + dx * 0.6), 2.5, 9.2, "z", 12);
-      k.cyl(F.lens(), 0.25, 0.25, 0.04, sd * (1.5 + dx * 0.6), 2.5, 9.31, "z", 12);
-    }
-  }
-  k.box(F.chrome(), 0, 2.05, 9.26, 3.4, 0.7, 0.12);
-  k.box(paintMat("#151515", 0.6, 0.4), 0, 2.05, 9.31, 3.1, 0.45, 0.05);
-  k.rbox(F.chrome(), 0, 1.4, 9.4, 6.2, 0.4, 0.3, 0.12);
-  k.rbox(F.chrome(), 0, 1.45, -9.4, 6.2, 0.45, 0.3, 0.12);
-  plate(k, -9.5, 2.1, -1);
-  return 18.3;
+ const body=automobilePaint(pal.body,.26,.27),accent=automobilePaint(pal.accent||pal.body,.32,.23);
+ const chrome=F.chrome(),dark=paintMat("#242522",.64,.18),r=1.1,track=2.55,zf=5,zr=-5.05;
+ fourWheels(k,track,zf,zr,(x,z)=>discWheel(k,x,r,z,r,.59,{cap:.58,whitewall:.81,trim:true}));
+ // Low full-width passenger body, independently sculpted bonnet and deck.
+ // Fins are separate outer-quarter panels, not a raised slab across the trunk.
+ k.profile(body,shp([["M",-8.80,1.37],["W",zr,r,1.35,1.37],["W",zf,r,1.35,1.37],
+  ["L",8.66,1.37],["Q",8.99,1.82,8.91,2.65],["Q",8.73,2.96,7.70,3.05],
+  ["L",2.02,3.20],["L",-5.06,3.20],["Q",-7.6,3.13,-8.78,2.94],["Q",-9.01,2.53,-8.80,1.37]]),5.96,0,.24,16);
+ crownedPanel(k,body,[[2.03,2.58,3.19,.03],[3.40,2.70,3.19,.15],[5.25,2.66,3.17,.19],[7.04,2.45,3.12,.20],[8.02,2.0,3.04,.12],[8.65,1.2,2.97,.06]]);
+ crownedPanel(k,body,[[-8.67,2.27,2.95,.03],[-7.58,2.53,3.11,.08],[-6.10,2.62,3.18,.10],[-4.90,2.55,3.21,.06]]);
+ // Rear fins and wire-edged two-tone insert on each side.
+ for(const sd of [-1,1]){
+   const x=sd*2.62;
+   k.profile(body,shp([["M",-8.80,2.86],["L",-5.52,3.08],["Q",-6.74,3.27,-7.92,3.63],
+     ["Q",-8.38,3.75,-8.77,3.88],["L",-8.84,3.16],["L",-8.80,2.86]]),.68,x,.10,12);
+   // Long swept rear-quarter brightwork and optional contrasting inset.
+   k.profile(accent,shp([["M",-8.54,2.70],["L",-4.4,2.54],["L",-.59,2.45],["L",-4.4,2.91],["L",-8.54,3.04],["L",-8.54,2.70]]),.034,sd*2.997,.011,5);
+   for(const [a,b] of [[[-8.54,3.04],[-4.4,2.91]],[[-4.4,2.91],[-.59,2.45]],[[-8.54,2.70],[-.59,2.45]], [[-.59,2.45],[7.87,2.54]]]){
+     k.rod(chrome,[sd*3.012,a[1],a[0]],[sd*3.012,b[1],b[0]],.027,8);
+   }
+   // Single round lamps appropriate for a generic 1957 sedan. The jet-age
+   // rear lamps sit in cast housings, below the separate fin crest.
+   k.rbox(body,sd*2.26,2.80,8.47,1.03,.70,.89,.27);
+   headlamp(k,sd*2.28,2.82,8.78,.41,chrome,.30);
+   k.rbox(chrome,sd*2.54,3.14,-8.85,.57,.78,.20,.11);
+   k.rbox(F.tail(),sd*2.54,3.20,-8.99,.36,.56,.11,.08);
+   k.rbox(F.tail(),sd*2.54,2.62,-8.99,.28,.22,.08,.06);
+   for(const dy of [-.12,.03,.18])k.box(paintMat("#7d1d18",.38,.10),sd*2.54,3.20+dy,-9.052,.26,.018,.014);
+   // Chrome wheel-opening lip follows geometry rather than drawing an
+   // entire bright circle around a wheel.
+   for(const [zz,cy] of [[zf,r],[zr,r]])k.ring(chrome,1.38,.025,sd*2.98,cy,zz,"x",28,Math.PI,0);
+ }
+ // Fine pressed-steel panel shut lines follow the crowned hood and deck;
+ // subtle shadow at each seam is geometry, not a floating black stripe.
+ const gap=paintMat("#35332f",.76,.25);
+ const seam=(z,w,edge,crown)=>{
+  const points=[];for(let i=0;i<=24;i++){const f=i/24*2-1;points.push(new THREE.Vector3(w*f,edge+crown*(1-f*f)+.012,z));}
+  k.put(gap,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),24,.011,5,false));
+ };
+ seam(3.40,2.70,3.19,.15);seam(-7.58,2.53,3.11,.08);
+ for(const sd of [-1,1]){
+  const pts=[[2.60,3.20,3.40],[2.56,3.20,5.25],[2.35,3.15,7.04],[1.94,3.07,8.02]].map(([x,y,z])=>new THREE.Vector3(sd*x,y,z));
+  k.put(gap,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),18,.010,5,false));
+  k.rbox(chrome,sd*2.98,2.87,-.36,.075,.09,.27,.035);
+  // Real front indicators below the lamp bezels.
+  k.rbox(chrome,sd*2.46,2.09,8.89,.46,.16,.10,.045);
+  k.rbox(F.lens(),sd*2.46,2.09,8.95,.35,.105,.055,.034);
+ }
+ // Deep grille opening, horizontal ribs, emblem and hood ornaments.
+ k.rbox(chrome,0,2.27,8.96,4.15,.93,.20,.13);
+ k.rbox(dark,0,2.27,9.09,3.91,.72,.085,.10);
+ for(let j=0;j<7;j++)k.rbox(chrome,0,1.98+j*.083,9.15,3.74,.036,.045,.012);
+ for(let j=-7;j<=7;j++)k.box(chrome,j*.24,2.28,9.13,.035,.56,.045);
+ k.rbox(chrome,0,3.15,7.66,.09,.08,.92,.04);
+ k.rbox(chrome,0,2.77,-8.90,.66,.10,.12,.035);
+ formedBumper(k,chrome,dark,9.29,1.46,6.12,1);
+ formedBumper(k,chrome,dark,-9.13,1.48,6.12,-1);
+ plate(k,-9.24,2.09,-1);
+ return 18.3;
 }
 
 // Flat-sided 1960s-1970s sedan: crisp slab body, formal roof, full-width grille.
 function sixties(k, pal) {
-  const body = paintMat(pal.body, 0.26, 0.32);
-  const roof = paintMat(pal.accent || pal.body, pal.accent ? 0.7 : 0.26, pal.accent ? 0.05 : 0.32);
+  const body = automobilePaint(pal.body, 0.26, 0.32);
+  const roof = automobilePaint(pal.accent || pal.body, pal.accent ? 0.7 : 0.26, pal.accent ? 0.05 : 0.32);
   const r = 1.12;
   const track = 2.6;
   const zf = 5.15;
   const zr = -4.95;
   fourWheels(k, track, zf, zr, (x, z) => discWheel(k, x, r, z, r, 0.65, { cap: 0.55, whitewall: pal.whitewall ? 0.84 : 0, trim: true }));
   k.profile(body, shp([["M", -8.9, 1.3], ["W", zr, r, 1.3, 1.3], ["W", zf, r, 1.3, 1.3], ["L", 8.9, 1.3], ["L", 9.0, 3.0], ["L", 2.1, 3.15], ["L", -8.85, 3.15], ["L", -8.95, 2.9], ["L", -8.9, 1.3]]), 6.3, 0, 0.12, 8);
-  k.profile(roof, shp([["M", 2.2, 3.1], ["L", 0.55, 4.45], ["L", -3.35, 4.5], ["L", -4.3, 3.1], ["L", 2.2, 3.1]]), 5.3, 0, 0.12);
-  k.profile(F.glass(), shp([["M", 1.8, 3.25], ["L", 0.58, 4.3], ["L", -1.5, 4.32], ["L", -1.5, 3.25], ["L", 1.8, 3.25]]), 5.62, 0, 0);
-  k.profile(F.glass(), shp([["M", -1.8, 3.25], ["L", -1.8, 4.32], ["L", -3.2, 4.32], ["L", -3.75, 3.25], ["L", -1.8, 3.25]]), 5.62, 0, 0);
-  k.profile(F.glass(), shp([["M", 2.27, 3.13], ["L", 0.6, 4.5], ["L", 0.5, 4.4], ["L", 2.1, 3.1], ["L", 2.27, 3.13]]), 5.0, 0, 0.03);
+  crownedPanel(k,body,[[2.12,2.73,3.15,.02],[4.15,2.81,3.13,.09],[6.70,2.70,3.06,.10],[8.95,2.65,3.0,.035]]);
+  crownedPanel(k,body,[[-8.85,2.82,3.15,.025],[-6.50,2.86,3.16,.10],[-4.30,2.74,3.16,.03]]);
   for (const sd of [-1, 1]) {
     k.box(F.chrome(), sd * 3.17, 2.2, 0, 0.04, 0.12, 17.3);
     k.box(F.tail(), sd * 2.0, 2.45, -9.17, 1.9, 0.45, 0.1);
@@ -1067,7 +1177,7 @@ function sixties(k, pal) {
 // Pickup trucks. "early": a 1930s-1950s stepside with separate fenders and a narrow bed;
 // "late": a 1957-1979 fleetside with the bed sides flush with the cab.
 function pickup(k, pal, late) {
-  const body = paintMat(pal.body, 0.35, 0.25);
+  const body = automobilePaint(pal.body, 0.35, 0.25);
   const r = late ? 1.2 : 1.25;
   const track = late ? 2.6 : 2.4;
   const zf = late ? 5.4 : 5.0;
@@ -1080,10 +1190,7 @@ function pickup(k, pal, late) {
     // Hood and grille, separate cab, pontoon front fenders, running boards.
     k.rbox(body, 0, 3.15, (zCabF + 7.3) / 2, 2.9, 1.7, 7.3 - zCabF, 0.35);
     for (let i = -3; i <= 3; i++) k.box(F.chrome(), i * 0.3, 3.0, 7.32, 0.1, 1.3, 0.06);
-    k.profile(body, shp([["M", zCabR, 1.75], ["L", zCabF, 1.75], ["L", zCabF, 4.1], ["L", zCabF - 0.55, 6.1], ["Q", zCabF - 1.2, 6.35, zCabR + 0.4, 6.3], ["Q", zCabR, 6.2, zCabR, 5.5], ["L", zCabR, 1.75]]), 4.7, 0, 0.22, 10);
-    k.profile(F.glass(), shp([["M", zCabF - 0.35, 4.35], ["L", zCabF - 0.65, 5.85], ["L", zCabR + 0.9, 5.85], ["L", zCabR + 0.9, 4.35], ["L", zCabF - 0.35, 4.35]]), 4.78, 0, 0);
-    k.box(F.glass(), 0, 5.15, zCabF - 0.38, 4.0, 1.3, 0.05, -0.25);
-    k.box(F.glass(), 0, 5.2, zCabR - 0.02, 2.8, 0.7, 0.05);
+    lowerAutomobileProfile(k,"pickup40s",body, shp([["M", zCabR, 1.75], ["L", zCabF, 1.75], ["L", zCabF, 4.1], ["L", zCabF - 0.55, 6.1], ["Q", zCabF - 1.2, 6.35, zCabR + 0.4, 6.3], ["Q", zCabR, 6.2, zCabR, 5.5], ["L", zCabR, 1.75]]), 4.7, 0, 0.22, 10);
     const fm = paintMat(pal.fender || "#161616", 0.35, 0.25);
     for (const sd of [-1, 1]) {
       k.profile(fm, shp([["M", zf + 1.9, 1.6], ["Q", zf + 2.0, 3.0, zf + 0.4, 3.2], ["Q", zf - 1.2, 3.2, zf - 2.4, 1.6], ["L", zf - 2.4, 1.4], ["W", zf, r, 1.42, 1.4], ["L", zf + 1.9, 1.6]]), 1.0, sd * 2.5, 0.16, 10);
@@ -1112,10 +1219,6 @@ function pickup(k, pal, late) {
   const zEnd = zr - 3.0;
   k.profile(body, shp([["M", zEnd, 1.6], ["W", zr, r, 1.42, 1.6], ["W", zf, r, 1.42, 1.6], ["L", 8.45, 1.6], ["L", 8.55, 3.6], ["L", zCabF, 3.85], ["L", zCabF, 3.85], ["L", zCabR, 3.85], ["L", zEnd, 3.85], ["L", zEnd, 1.6]]), 6.0, 0, 0.1, 8);
   k.box(paintMat("#3e3a35", 0.9, 0), 0, 3.82, (zCabR - 0.2 + zEnd + 0.2) / 2, 5.5, 0.08, zCabR - zEnd - 0.6);
-  k.profile(body, shp([["M", zCabF, 3.8], ["L", zCabF - 1.0, 5.95], ["L", zCabR + 0.15, 6.0], ["L", zCabR, 3.8], ["L", zCabF, 3.8]]), 5.6, 0, 0.12);
-  k.profile(F.glass(), shp([["M", zCabF - 0.45, 4.05], ["L", zCabF - 1.1, 5.75], ["L", zCabR + 0.55, 5.78], ["L", zCabR + 0.5, 4.05], ["L", zCabF - 0.45, 4.05]]), 5.68, 0, 0);
-  k.profile(F.glass(), shp([["M", zCabF + 0.07, 3.82], ["L", zCabF - 0.95, 6.0], ["L", zCabF - 1.05, 5.9], ["L", zCabF - 0.1, 3.82], ["L", zCabF + 0.07, 3.82]]), 5.2, 0, 0.03);
-  k.box(F.glass(), 0, 5.0, zCabR - 0.08, 4.4, 1.0, 0.05);
   k.box(paintMat("#d7d7d2", 0.4, 0.2), 0, 2.75, 8.7, 5.8, 0.95, 0.06);
   for (const sd of [-1, 1]) {
     k.cyl(F.lens(), 0.32, 0.32, 0.05, sd * 2.25, 2.75, 8.74, "z", 12);
@@ -1130,17 +1233,13 @@ function pickup(k, pal, late) {
 
 // A generic late-1970s/1980s sedan for slider years past 1980.
 function modernCar(k, pal) {
-  const body = paintMat(pal.body, 0.3, 0.35);
+  const body = automobilePaint(pal.body, 0.3, 0.35);
   const r = 1.05;
   const track = 2.5;
   const zf = 4.6;
   const zr = -4.6;
   fourWheels(k, track, zf, zr, (x, z) => discWheel(k, x, r, z, r, 0.62, { cap: 0.62, rim: paintMat("#b8bcc0", 0.35, 0.6) }));
   k.profile(body, shp([["M", -7.8, 1.3], ["W", zr, r, 1.25, 1.3], ["W", zf, r, 1.25, 1.3], ["L", 7.7, 1.3], ["L", 7.8, 2.85], ["L", 2.2, 3.05], ["L", -7.7, 3.1], ["L", -7.85, 2.85], ["L", -7.8, 1.3]]), 5.6, 0, 0.18, 8);
-  k.profile(body, shp([["M", 2.3, 3.0], ["L", 0.5, 4.5], ["L", -3.0, 4.55], ["L", -4.6, 3.0], ["L", 2.3, 3.0]]), 4.9, 0, 0.15);
-  k.profile(F.glass(), shp([["M", 1.9, 3.15], ["L", 0.52, 4.35], ["L", -2.9, 4.38], ["L", -4.1, 3.15], ["L", 1.9, 3.15]]), 5.2, 0, 0);
-  k.profile(F.glass(), shp([["M", 2.38, 3.03], ["L", 0.55, 4.55], ["L", 0.45, 4.45], ["L", 2.2, 3.0], ["L", 2.38, 3.03]]), 4.6, 0, 0.03);
-  k.box(body, 0, 3.75, -1.1, 5.0, 1.3, 0.25);
   k.box(paintMat("#2a2b2c", 0.7, 0.1), 0, 1.5, 8.0, 5.8, 0.5, 0.3);
   k.box(paintMat("#2a2b2c", 0.7, 0.1), 0, 1.5, -8.0, 5.8, 0.5, 0.3);
   k.box(paintMat("#1b1b1b", 0.6, 0.3), 0, 2.35, 8.0, 3.6, 0.5, 0.06);
@@ -1302,6 +1401,9 @@ export function paletteFor(style, slot) {
 
 // Build a car of the given style into a Kit (positioned by the kit's base). Returns length.
 export function buildCarInto(k, style, pal) {
+  const length=buildBodyInto(k,style,pal);addCabin(k,style,pal,paintMat,automobilePaint);return length;
+}
+function buildBodyInto(k,style,pal){
   switch (style) {
     case "runabout":
       return brassCar(k, "runabout", pal);
@@ -1534,13 +1636,26 @@ const rmat = (c, rough = 0.7, metal = 0.25) => paintMat(c, rough, metal);
 const steelDark = () => rmat("#1e1f1f", 0.6, 0.5);
 const wheelSteel = () => rmat("#2c2b29", 0.5, 0.7);
 
+function railWheel(k,z,r,draw){
+  if(!k.railRig){draw(k);return;}
+  const pivot=new THREE.Group(),local=new Kit(new THREE.Matrix4().makeTranslation(0,-RT-r,-z));
+  draw(local);local.addTo(pivot);pivot.position.set(0,RT+r,z);pivot.name="rail-wheelset";
+  k.railRig.parent.add(pivot);k.railRig.wheels.push({pivot,r});
+}
 function railWheelset(k, z, r) {
+  railWheel(k,z,r,k=>{
   const y = RT + r;
   for (const sd of [-1, 1]) {
     k.cyl(wheelSteel(), r, r, 0.42, sd * RX, y, z, "x", 16);
     k.cyl(wheelSteel(), r + 0.1, r + 0.1, 0.08, sd * (RX - 0.25), y, z, "x", 16);
   }
   k.cyl(wheelSteel(), 0.2, 0.2, RX * 2 + 0.8, 0, y, z, "x", 6);
+  for(const sd of [-1,1]){
+   k.cyl(steelDark(),r*.46,r*.46,.08,sd*(RX+.23),y,z,"x",20);
+   k.cyl(wheelSteel(),r*.19,r*.19,.16,sd*(RX+.31),y,z,"x",12);
+   k.ring(rmat("#76716a",.48,.65),r*.87,.024,sd*(RX+.215),y,z,"x",24);
+  }
+  });
 }
 
 function freightTruck(k, zc, cast) {
@@ -1804,14 +1919,14 @@ function coach(k, era, baggage = false) {
   k.box(steelDark(), 0, fy - 0.5, 0, 2, 0.8, L);
   if (stainless) {
     // Smooth rounded roof and fluted sides with a skirt.
-    k.box(body, 0, (fy + eave) / 2, 0, W, eave - fy, bodyL);
-    k.cyl(roofMat, W / 2, W / 2, bodyL, 0, eave - 0.2, 0, "z", 18, false, -Math.PI / 2, Math.PI);
+    if(baggage)k.box(body,0,(fy+eave)/2,0,W,eave-fy,bodyL);
+    k.rbox(roofMat,0,eave+.49,0,W,1.15,bodyL,.53);
     for (const sd of [-1, 1]) {
       for (let i = 0; i < 10; i++) k.box(body, sd * (W / 2 + 0.04), fy + 0.4 + i * 0.32, 0, 0.06, 0.12, bodyL - 0.4);
       k.box(body, sd * (W / 2 + 0.02), fy - 0.6, 0, 0.06, 1.4, bodyL - 6);
     }
   } else {
-    k.box(body, 0, (fy + eave) / 2, 0, W, eave - fy, bodyL);
+    if(baggage)k.box(body,0,(fy+eave)/2,0,W,eave-fy,bodyL);
     // Clerestory roof: lower deck, clerestory with its small windows, upper deck.
     k.box(roofMat, 0, eave + 0.25, 0, W + 0.4, 0.5, bodyL + (wood ? 2.5 : 0.4));
     k.box(body, 0, eave + 1.0, 0, W * 0.55, 1.1, bodyL - (wood ? 1 : 2));
@@ -1832,11 +1947,27 @@ function coach(k, era, baggage = false) {
       const step = wood ? 2.6 : steel ? 3.4 : 5.2;
       const ww = wood ? 1.5 : steel ? 2.3 : 4.2;
       const n = Math.floor((bodyL - 8) / step);
-      for (let i = 0; i < n; i++) {
-        const zz = -((n - 1) * step) / 2 + i * step;
-        k.box(F.glass(), x, fy + 4.4, zz, 0.04, wood ? 2.6 : 2.4, ww);
-        if (!stainless) k.box(trim, x, fy + 4.4, zz, 0.03, (wood ? 2.6 : 2.4) + 0.3, ww + 0.25);
+      const wh=wood?2.6:2.4,wy=fy+4.4,lo=wy-wh/2,hi=wy+wh/2,wallX=sd*(W/2-.09);
+      k.box(body,wallX,(fy+lo)/2,0,.18,lo-fy,bodyL);
+      k.box(body,wallX,(hi+eave)/2,0,.18,eave-hi,bodyL);
+      let edge=-bodyL/2;
+      for(let i=0;i<n;i++){
+        const zz=-((n-1)*step)/2+i*step,left=zz-ww/2,right=zz+ww/2;
+        k.box(body,wallX,wy,(edge+left)/2,.18,wh,left-edge);
+        k.box(automobileGlass(),wallX,wy,zz,.025,wh,ww);
+        for(const dt of [-1,1]){
+          k.box(trim,x,wy+dt*wh/2,zz,.045,.09,ww+.12);
+          k.box(trim,x,wy,zz+dt*ww/2,.045,wh,.085);
+        }
+        // Seat backs behind each window, visible through transparent glazing.
+        k.rbox(rmat(wood?"#43382d":"#514e40",.86,0),sd*2.7,fy+2.1,zz-ww*.40,2.85,2.05,.31,.11);
+        const velvet=rmat(wood?"#74654c":steel?"#776b57":"#93857b",.94,0);
+        if(i%3!==2){const cw=ww*(i%3===0?.17:.26);k.box(velvet,wallX-sd*.11,wy,zz-ww/2+cw/2,.035,wh-.16,cw);}
+        k.rbox(rmat(wood?"#594735":"#756a56",.84,0),sd*2.7,fy+1.05,zz-ww*.12,2.85,.32,Math.min(step*.66,1.9),.085);
+        edge=right;
       }
+      k.box(body,wallX,wy,(edge+bodyL/2)/2,.18,wh,bodyL/2-edge);
+      if(sd===1){k.box(body,0,fy+.08,0,W,.16,bodyL);for(const end of [-1,1])k.box(body,0,(fy+eave)/2,end*(bodyL/2-.09),W,eave-fy,.18);}
     }
     if (!stainless) {
       k.box(trim, x, fy + 2.9, 0, 0.04, 0.12, bodyL);
@@ -1865,13 +1996,40 @@ function coach(k, era, baggage = false) {
 function steamCab(k, zFront, zBack, floorY, roofY, mat, W = 9.4) {
   const len = zFront - zBack;
   const zc = (zFront + zBack) / 2;
-  k.box(mat, 0, (floorY + roofY) / 2, zc, W, roofY - floorY, len);
-  k.box(rmat("#1b1b1b", 0.8, 0.2), 0, roofY + 0.2, zc, W + 0.8, 0.3, len + 1.2, 0, 0, 0);
-  for (const sd of [-1, 1]) {
-    k.box(F.glass(), sd * (W / 2 + 0.02), roofY - 2.3, zc + len * 0.18, 0.04, 2.0, len * 0.3);
-    k.box(F.glass(), sd * (W / 2 + 0.02), roofY - 2.3, zc - len * 0.22, 0.04, 2.0, len * 0.25);
+  const sill=roofY-3.45,head=roofY-.95,trim=rmat("#292827",.7,.2);
+  k.box(trim,0,floorY,zc,W,.18,len);
+  k.box(trim,0,roofY+.13,zc,W+.7,.28,len+1.1);
+  for(const sd of [-1,1]){
+    const x=sd*(W/2-.09);
+    k.box(mat,x,(floorY+sill)/2,zc,.18,sill-floorY,len);
+    k.box(mat,x,(head+roofY)/2,zc,.18,roofY-head,len);
+    for(const t of [-.46,0,.46])k.box(mat,x,(sill+head)/2,zc+len*t,.19,head-sill,.32);
+    for(const t of [-.23,.23]){
+      k.box(automobileGlass(),x,(sill+head)/2,zc+len*t,.035,head-sill-.10,len*.44-.27);
+      k.box(trim,x+sd*.10,sill,zc+len*t,.06,.12,len*.44-.18);
+    }
+    k.rod(ironForCab(),[x+sd*.16,floorY+.1,zBack+.35],[x+sd*.16,sill+.45,zBack+.35],.065,8);
+    k.box(mat,sd*(W*.39),(floorY+sill)/2,zFront,.95,sill-floorY,.18);
+    k.box(automobileGlass(),sd*2.65,(sill+head)/2,zFront,.95,head-sill,.035);
   }
-  for (const sd of [-1, 1]) k.box(F.glass(), sd * 2.6, roofY - 2.0, zFront + 0.02, 1.4, 1.6, 0.04);
+  k.box(mat,0,(floorY+sill)/2,zBack,W,sill-floorY,.16);
+  k.box(mat,0,roofY-.47,zBack,W,.94,.16);
+  // A standing engineer/fireman on the actual cab floor, with connected neck.
+  const skin=rmat("#b48c72",.86,0),coat=rmat("#38404a",.9,0),cap=rmat("#34312e",.9,0),shirt=rmat("#c2b7a5",.9,0);
+  for(const sd of [-1,1]){
+    const xx=sd*(W/2-.9),zz=zc+len*.12,hs=Math.min(.92,(roofY-floorY-.45)/6.05);
+    for(const [fn,material,offset] of [[makeTorsoMenGeo,coat,0],[makeShirtFrontGeo,shirt,0],[makeNeckGeo,skin,0],[makeHeadGeo,skin,4.95],[makeHairBaseGeo,cap,4.95]]){
+      const g=fn("hi");g.scale(hs,hs,hs);g.translate(xx,floorY+offset*hs,zz);k.put(material,g);
+    }
+    for(const side of [-1,1]){
+      k.rod(coat,[xx+side*.22*hs,floorY+3.45*hs,zz],[xx+side*.22*hs,floorY+.22,zz],.18*hs,10);
+      k.rod(coat,[xx+side*.44*hs,floorY+4.5*hs,zz],[xx+side*.40*hs,floorY+3.30*hs,zz+.42],.13*hs,9);
+    }
+    k.sphere(cap,.28*hs,xx,floorY+5.70*hs,zz,1,.40,1.14,16);
+    k.rbox(cap,xx,floorY+5.64*hs,zz+.20*hs,.34*hs,.045,.35*hs,.02);
+  }
+  function ironForCab(){return rmat("#343330",.6,.48);}
+
 }
 
 // Steam locomotives (front at +z). Returns overall length.
@@ -1888,27 +2046,27 @@ function steamLoco(k, kind) {
   const brass = F.brass();
   const wheelM = rmat(spec.wheel, 0.55, 0.4);
   // Wheels: lead truck, drivers with counterweights, trailing truck.
-  for (const z of spec.lead) {
-    for (const sd of [-1, 1]) k.cyl(wheelM, 1.25, 1.25, 0.4, sd * RX, RT + 1.25, z, "x", 14);
-    k.cyl(iron, 0.15, 0.15, 5.6, 0, RT + 1.25, z, "x", 6);
-  }
-  for (const z of spec.drivers) {
+  for (const z of spec.lead) railWheelset(k,z,1.25);
+  for (const z of spec.drivers) railWheel(k,z,spec.dr,k=>{
     for (const sd of [-1, 1]) {
       const x = sd * RX;
       const y = RT + spec.dr;
-      k.cyl(wheelM, spec.dr, spec.dr, 0.45, x, y, z, "x", 22);
-      k.ring(rmat("#2a2a2a", 0.5, 0.7), spec.dr - 0.1, 0.1, x + sd * 0.2, y, z, "x", 22);
-      for (let i = 0; i < 12; i++) {
-        const a = (i / 12) * TAU;
-        k.box(wheelM, x + sd * 0.24, y + Math.sin(a) * spec.dr * 0.5, z + Math.cos(a) * spec.dr * 0.5, 0.06, spec.dr * 0.9, 0.16, Math.PI / 2 - a);
+      // Open spoked driver: a real annular tire and radial spokes, not a disk.
+      const r=spec.dr;
+      const tire=new THREE.LatheGeometry([[r-.29,-.22],[r+.09,-.22],[r+.09,-.16],[r-.015,-.12],[r,.20],[r-.06,.22],[r-.29,.22],[r-.29,-.22]].map(([a,b])=>new THREE.Vector2(a,b)),36);
+      tire.rotateZ(-Math.PI/2);if(sd===-1)tire.rotateY(Math.PI);tire.translate(x,y,z);k.put(wheelSteel(),tire);
+      for(let i=0;i<14;i++){
+        const a=i*TAU/14,rr=spec.dr-.25;
+        k.rod(wheelM,[x,y+Math.sin(a)*.38,z+Math.cos(a)*.38],[x,y+Math.sin(a)*rr,z+Math.cos(a)*rr],.115,8);
       }
+      k.rbox(wheelM,x,y-.64*spec.dr,z,.37,.65,.98,.12);
       k.cyl(wheelM, 0.5, 0.5, 0.6, x + sd * 0.2, y, z, "x", 10);
       k.cyl(iron, 0.18, 0.18, 0.9, x + sd * 0.35, y + 0.7, z, "x", 6);
+      k.cyl(iron,.26,.26,.20,sd*(RX+.68),y+.7,z,"x",12);
+      k.cyl(rmat("#99978f",.37,.65),.15,.15,.24,sd*(RX+.68),y+.7,z,"x",10);
     }
-  }
-  if (spec.trail != null) {
-    for (const sd of [-1, 1]) k.cyl(wheelM, 1.8, 1.8, 0.4, sd * RX, RT + 1.8, spec.trail, "x", 16);
-  }
+  });
+  if (spec.trail != null) railWheelset(k,spec.trail,1.8);
   // Side rods, main rod, crosshead guides, cylinders and steam chests.
   const zCyl = spec.lead[0] - 2.6;
   for (const sd of [-1, 1]) {
@@ -1916,8 +2074,22 @@ function steamLoco(k, kind) {
     const y = RT + spec.dr + 0.7;
     const d0 = Math.max(...spec.drivers);
     const d1 = Math.min(...spec.drivers);
-    k.box(rmat("#8f9396", 0.35, 0.85), x, y, (d0 + d1) / 2, 0.14, 0.32, d0 - d1);
-    k.rod(rmat("#8f9396", 0.35, 0.85), [x + sd * 0.12, RT + 3.0, zCyl - 2.0], [x + sd * 0.12, y, spec.drivers[spec.drivers.length > 2 ? 1 : 0]], 0.13, 6);
+    const rodMat=rmat("#8f9396", .35, .85),crank=spec.drivers[spec.drivers.length > 2 ? 1 : 0];
+    if(k.railRig){
+     const side=new THREE.Mesh(new THREE.BoxGeometry(.14,.32,d0-d1+.18),rodMat);
+     const mainRod=new THREE.Mesh(new THREE.CylinderGeometry(.13,.13,1,8),rodMat);
+     for(const m of [side,mainRod]){m.castShadow=true;m.receiveShadow=true;k.railRig.parent.add(m);}
+     side.name="steam-coupling-rod";mainRod.name="steam-main-rod";
+     k.railRig.rods.push(distance=>{
+      const a=distance/spec.dr,cy=RT+spec.dr+.7*Math.cos(a),cz=.7*Math.sin(a);
+      side.position.set(x,cy,(d0+d1)/2+cz);
+      const a0=new THREE.Vector3(x+sd*.12,RT+3,zCyl-2+cz),b=new THREE.Vector3(x+sd*.12,cy,crank+cz);
+      const d=b.clone().sub(a0);mainRod.position.copy(a0).addScaledVector(d,.5);mainRod.scale.y=d.length();mainRod.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());
+     });
+    }else{
+     k.box(rodMat,x,y,(d0+d1)/2,.14,.32,d0-d1);
+     k.rod(rodMat,[x+sd*.12,RT+3,zCyl-2],[x+sd*.12,y,crank],.13,6);
+    }
     k.box(rmat("#8f9396", 0.35, 0.85), x, RT + 3.0, zCyl - 2.8, 0.12, 0.5, 4.0);
     k.cyl(blk, 1.1, 1.1, 3.0, sd * (RX + 0.9), RT + 3.2, zCyl, "z", 12);
     k.box(blk, sd * (RX + 0.8), RT + 4.7, zCyl, 1.4, 1.2, 2.6);
@@ -1939,9 +2111,12 @@ function steamLoco(k, kind) {
   k.cyl(blk, spec.bR, spec.bR * 1.04, boilerLen, 0, spec.bY, zFire + boilerLen / 2, "z", 20);
   k.cyl(rmat("#222322", 0.6, 0.4), spec.bR + 0.12, spec.bR + 0.12, kind === "steel" ? 6.5 : 4.0, 0, spec.bY, zSmoke - (kind === "steel" ? 3.25 : 2.0), "z", 20);
   k.cyl(rmat("#2c2c2c", 0.5, 0.5), spec.bR * 0.95, spec.bR * 0.95, 0.4, 0, spec.bY, zSmoke + 0.15, "z", 20);
+  k.ring(iron,spec.bR*.92,.055,0,spec.bY,zSmoke+.40,"z",40);
+  for(let i=0;i<20;i++){const a=i*TAU/20;k.cyl(iron,.065,.065,.12,Math.cos(a)*spec.bR*.88,spec.bY+Math.sin(a)*spec.bR*.88,zSmoke+.41,"z",7);}
+  k.rod(iron,[-.52,spec.bY,zSmoke+.47],[.52,spec.bY,zSmoke+.47],.085,8);
   if (kind !== "steel") for (let i = 1; i < 5; i++) k.ring(brass, spec.bR + 0.04, 0.05, 0, spec.bY, zSmoke - 4 - (i * (boilerLen - 5)) / 5, "z", 20);
-  const cabFront = zFire - 0.5;
   const cabBack = -F0 + 0.6;
+  const cabFront = Math.max(zFire-.5,cabBack+(kind==="steel"?7.5:kind==="transition"?6.2:5.6));
   const fireboxH = kind === "steel" ? 3.6 : 2.6;
   k.box(blk, 0, spec.bY - 0.2, (zFire + cabFront) / 2 + 0.6, spec.bR * 2 + (kind === "steel" ? 0.6 : 0.2), fireboxH * 1.6, Math.max(2.4, zFire - cabFront + 4));
   for (const sd of [-1, 1]) {
@@ -1971,6 +2146,42 @@ function steamLoco(k, kind) {
     k.cyl(blk, 0.95, 0.95, 1.6, 0, top + 0.8, zStack, "y", 12);
     k.cyl(blk, 1.05, 1.05, 0.25, 0, top + 1.65, zStack, "y", 12);
   }
+  // Stack opening remains visibly hollow. Its lip is cast iron, not a solid plug.
+  const stackHeight=top+(spec.stack==="balloon"?4.825:spec.stack==="straight"?4.525:1.775);
+  const stackRadius=spec.stack==="balloon"?1.60:spec.stack==="straight"?.79:.91;
+  k.cyl(rmat("#111110",.96,.08),stackRadius*.84,stackRadius*.84,.035,0,stackHeight+.005,zStack,"y",28);
+  k.ring(iron,stackRadius,.065,0,stackHeight+.028,zStack,"y",28);
+  k.steamOutlet=new THREE.Vector3(0,stackHeight+.12,zStack);
+  // Boiler handrails raised on separate stanchions, feedwater pipe, grease line,
+  // bolted cylinder cover and crosshead details; colors follow the engine era.
+  for(const sd of [-1,1]){
+   const railX=sd*(spec.bR+.27),railY=spec.bY+.57*spec.bR;
+   k.rod(iron,[railX,railY,cabFront+.45],[railX,railY,zSmoke-.85],.045,10);
+   for(let z=cabFront+1.2;z<zSmoke-1;z+=3.8){
+    k.rod(iron,[sd*(spec.bR*.88),railY,z],[railX,railY,z],.035,8);
+    k.sphere(iron,.074,railX,railY,z,1,1,1,8);
+   }
+   const px=sd*(spec.bR+.80),py=spec.bY-spec.bR+.22;
+   k.rod(iron,[px,py,cabFront-.25],[px,py,zCyl+1.1],.10,10);
+   k.rod(iron,[px,py,zCyl+1.1],[sd*(RX+.9),RT+4.1,zCyl+1.1],.10,10);
+   k.cyl(iron,1.03,1.03,.18,sd*(RX+.90),RT+3.2,zCyl+1.57,"z",24);
+   for(let j=0;j<12;j++){const a=j*TAU/12;k.cyl(iron,.075,.075,.11,sd*(RX+.9)+Math.cos(a)*.84,RT+3.2+Math.sin(a)*.84,zCyl+1.69,"z",6);}
+   for(const z of spec.drivers){
+    const ax=sd*(RX+.68),ay=RT+spec.dr;
+    for(let j=0;j<4;j++){
+     const hw=.91-j*.12;k.rod(iron,[sd*1.78,ay+spec.dr*.65+j*.06,z-hw],[sd*1.78,ay+spec.dr*.65+j*.06,z+hw],.035,6);
+    }
+   }
+   const backX=sd*(kind==="steel"?4.80:4.15);
+   for(let j=0;j<3;j++)k.rbox(iron,backX,RT+1.55+j*.93,cabBack+.52,.84,.14,.92,.035);
+   k.rod(iron,[backX,RT+3.2,cabBack+.2],[backX,RT+5.65,cabBack+.2],.05,8);
+  }
+  // Distinct flared brass bell with dark opening and clapper.
+  const bellZ=(d1+d2)/2+.35,bellY=top+.64;
+  k.cyl(brass,.27,.54,.57,0,bellY,bellZ,"y",24);
+  k.ring(brass,.54,.052,0,bellY-.30,bellZ,"y",24);
+  k.cyl(iron,.42,.42,.025,0,bellY-.32,bellZ,"y",20);
+  k.sphere(brass,.12,0,bellY-.38,bellZ,1,1,1,10);
   // Headlight: big box oil headlamp on wood-era engines, round electric on the steel era.
   if (kind === "steel") {
     k.cyl(blk, 0.75, 0.75, 1.2, 0, spec.bY + 0.4, zSmoke + 0.8, "z", 14);
@@ -2075,25 +2286,60 @@ function dieselE(k) {
     k.box(steelDark(), 0, RT + 2.9, zc, RX * 2 + 1.2, 0.7, 1.4);
   }
   k.box(steelDark(), 0, 4.45, 0, W - 0.6, 1.0, L - 3);
-  k.profile(
-    body,
-    shp([
-      ["M", zR, 4.05],
-      ["L", zF - 1.7, 4.05],
-      ["Q", zF - 1.1, 4.0, zPilot, yPilotBot],
-      ["L", zPilot, yPilotTop],
-      ["Q", zF - 1.4, 7.6, zMid, yMid],
-      ["Q", zF - 3.4, 10.6, zGlassBot, yGlassBot],
-      ["L", zGlassTop, yGlassTop],
-      ["Q", zF - 5.6, 15.3, zBrow, crown],
-      ["L", zR, crown],
-      ["L", zR, 4.05],
-    ]),
-    W,
-    0,
-    0.45,
-    18,
-  );
+  const cabRear=zF-13.3;
+  // Rear machinery enclosure, separate lower nose and a hollow cab. This
+  // replaces the solid extrusion that hid both occupants and window depth.
+  k.rbox(body,0,(4.05+crown)/2,(zR+cabRear)/2,W,crown-4.05,cabRear-zR,.36);
+  // Formed sheet-metal nose: flat center curves into the side walls.
+  const noseRows=[[4.05,zPilot],[6.55,zPilot],[7.6,zF-1.62],[9.15,zMid],[10.6,zF-3.4],[yGlassBot,zGlassBot]];
+  const noseFront=y=>{
+   for(let i=1;i<noseRows.length;i++)if(y<=noseRows[i][0]){
+    const [a,b]=noseRows[i-1],[c,d]=noseRows[i];return b+(d-b)*(y-a)/(c-a);
+   }return zGlassBot;
+  };
+  const noseCorner=(y,f)=>(1.05-.75*Math.max(0,(y-8)/4.05))*Math.pow(Math.abs(f),4);
+  const noseSurface=(ys,outset=0,cap=false)=>{
+   const v=[],idx=[],N=32;
+   for(const y of ys){
+    v.push(-W/2-outset,y,cabRear);
+    for(let j=0;j<=N;j++){const f=j/N*2-1;v.push(f*(W/2+outset),y,noseFront(y)-noseCorner(y,f)+outset);}
+    v.push(W/2+outset,y,cabRear);
+   }
+   const stride=N+3;
+   for(let i=0;i<ys.length-1;i++)for(let j=0;j<stride-1;j++){const a=i*stride+j,b=a+1,c=a+stride,d=c+1;idx.push(a,b,c,b,d,c);}
+   if(cap)for(const i of [0,ys.length-1])for(let j=1;j<stride-1;j++){
+    const a=i*stride,b=a+j,c=b+1;idx.push(...(i===0?[a,c,b]:[a,b,c]));
+   }
+   const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(v,3));g.setIndex(idx);g.computeVertexNormals();return g;
+  };
+  k.put(body,noseSurface(noseRows.map(v=>v[0]),0,true));
+  k.profile(body,shp([["M",cabRear,yGlassTop],["L",zGlassTop,yGlassTop],["Q",zF-5.6,15.3,zBrow,crown],["L",cabRear,crown],["L",cabRear,yGlassTop]]),W,0,.13,18);
+  for(const sd of [-1,1]){
+    const x=sd*(W/2-.09);
+    for(const z of [cabRear+.22,zF-11.0,zF-8.7,zF-5.55])k.box(body,x,(yGlassBot+yGlassTop)/2,z,.24,yGlassTop-yGlassBot,.35);
+    k.box(body,x,yGlassBot+.07,(cabRear+zGlassTop)/2,.24,.16,zGlassTop-cabRear);
+    k.box(body,x,yGlassTop-.07,(cabRear+zGlassTop)/2,.24,.16,zGlassTop-cabRear);
+    // Sloping corner post joining the front glazing to the roof.
+    k.rod(body,[x,yGlassBot,zGlassBot],[x,yGlassTop,zGlassTop],.19,12);
+    for(const z of [zF-7.3,zF-9.9,zF-12])k.box(automobileGlass(),x,(yGlassBot+yGlassTop)/2,z,.028,2.11,z===zF-7.3?2.55:1.9);
+    k.box(body,x,yGlassBot+.02,zF-12,.22,.14,2.1);
+  }
+  k.box(dark,0,9.10,(cabRear+zGlassTop)/2,W-.30,.18,zGlassTop-cabRear);
+  k.rbox(trim,0,11.72,zGlassBot-1.1,7.5,.44,.64,.13);
+  // Seated cab crew at the controls, sized to real cab floor and sightline.
+  for(const sd of [-1,1]){
+   const xx=sd*2.7,zz=zF-8.6,base=8.15,hs=.93;
+   k.rbox(rmat("#4c443b",.9,0),xx,base+3.2*hs,zz-.18,1.6,.28,1.3,.11);
+   k.rbox(rmat("#4c443b",.9,0),xx,base+3.7*hs,zz-.7,1.6,1.25,.25,.1);
+   if(k.railRig){
+    const crew=makeSeatedPerson(k.railRig.parent,paintMat,{x:xx,y:base+3.40*hs,z:zz,scale:hs,seed:sd+12,hat:false,coatColor:"#38434d",relaxed:true,
+     grips:[[-.24,.32,.82],[.24,.32,.82]]});
+    k.railRig.crew.push(crew);
+   }else for(const [fn,mat,off] of [[makeTorsoMenGeo,rmat("#38434d",.87,0),0],[makeShirtFrontGeo,rmat("#d0c3ae",.91,0),0],[makeNeckGeo,rmat("#bb967a",.86,0),0],[makeHeadGeo,rmat("#bb967a",.86,0),4.95],[makeHairBaseGeo,rmat("#42382e",.92,0),4.95]]){
+    const g=fn("hi");g.scale(hs,hs,hs);g.translate(xx,base+off*hs,zz);k.put(mat,g);
+   }
+   if(!k.railRig)k.sphere(dark,.23,xx,base+5.67*hs,zz,1.12,.38,1.1,16);
+  }
   {
     const g = new THREE.CylinderGeometry(W * 0.5 - 0.1, W * 0.5 - 0.1, L - 8.5, 18, 1, false, 0, Math.PI);
     g.rotateX(Math.PI / 2);
@@ -2115,30 +2361,32 @@ function dieselE(k) {
     0,
     0.02,
   );
-  {
-    const p = onNose(0.28, 0.4);
-    k.within(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(p.rx, 0, 0, "YXZ")).setPosition(0, p.y, p.z), () => {
-      k.rbox(red, 0, 0, 0, W * 0.7, 1.15, 0.14, 0.08);
-    });
-  }
+  k.put(red,noseSurface([7.1,7.6,8.25],.075));
   // Windshields high on the slant: two large panes, a centre post, and a visor.
   const glassRx = -Math.atan2(zGlassBot - zGlassTop, yGlassTop - yGlassBot);
   const glassY = (yGlassBot + yGlassTop) / 2;
   const glassZ = (zGlassBot + zGlassTop) / 2 + 0.12;
   for (const sd of [-1, 1]) {
-    k.box(trim, sd * 2.15, glassY, glassZ - 0.02, 3.9, 2.65, 0.06, glassRx);
-    k.box(F.glass(), sd * 2.15, glassY, glassZ, 3.7, 2.45, 0.1, glassRx);
+    const cx=sd*2.15;
+    k.within(new THREE.Matrix4().makeRotationX(glassRx).setPosition(cx,glassY,glassZ),()=>{
+      k.box(automobileGlass(),0,0,0,3.70,2.34,.028);
+      for(const d of [-1,1]){k.box(trim,0,d*1.20,0,3.85,.10,.095);k.box(trim,d*1.87,0,0,.10,2.44,.095);}
+      k.rod(dark,[-.68,-1.10,.07],[-.44,.40,.07],.025,7);
+      k.rod(dark,[-.90,.42,.07],[.01,.42,.07],.023,7);
+    });
   }
   k.box(body, 0, glassY, glassZ + 0.02, 0.28, 2.6, 0.14, glassRx);
   k.box(dark, 0, yGlassTop + 0.1, zGlassTop - 0.15, 7.8, 0.14, 0.7, 0.18);
   // Side cab windows and a cab door with steps, tucked just behind the windshield.
   for (const sd of [-1, 1]) {
     const x = sd * (W / 2 + 0.05);
-    k.box(F.glass(), x, 13.1, zF - 7.3, 0.08, 2.05, 2.5);
-    k.box(trim, x, 13.1, zF - 7.3, 0.05, 2.25, 2.7);
-    k.box(F.glass(), x, 13.05, zF - 9.9, 0.08, 1.85, 1.8);
-    k.box(body, x, 10.15, zF - 12.0, 0.1, 6.0, 2.15);
-    k.box(F.glass(), x, 12.35, zF - 12.0, 0.12, 1.5, 1.3);
+    for(const [zz,ww] of [[zF-7.3,2.55],[zF-9.9,1.90],[zF-12,1.9]])for(const d of [-1,1]){
+      k.box(trim,x,13.22+d*1.10,zz,.07,.095,ww+.09);
+      k.box(trim,x,13.22,zz+d*ww/2,.07,2.2,.095);
+    }
+    k.box(body,x,10.15,zF-12,.07,3.80,2.15);
+    k.rbox(trim,x+sd*.05,11.83,zF-12.55,.08,.14,.34,.035);
+    k.rod(trim,[x+sd*.14,5.1,zF-11.24],[x+sd*.14,10.8,zF-11.24],.055,8);
     for (let i = 0; i < 4; i++) k.box(steelDark(), x + sd * 0.25, 4.4 + i * 0.85, zF - 12.0, 0.7, 0.08, 1.5);
   }
   // Rounded nose door on the lower bulldog, with a small window.
@@ -2226,16 +2474,19 @@ function dieselE(k) {
 
 // Lay units nose-to-tail: the first unit's front at `start`, the rest trailing behind it,
 // all facing `dir` (a unit vector in x–z). Each unit is [builder, ...args].
-function layConsist(kit, units, start, dir) {
+function layConsist(kit, units, start, dir, rig=null) {
   const yaw = Math.atan2(dir[0], dir[1]);
   let d = 0;
   for (const [fn, ...args] of units) {
     const unit = new Kit();
+    const host=rig?new THREE.Group():null;
+    if(rig)unit.railRig={parent:host,wheels:rig.wheels,rods:rig.rods,crew:rig.crew};
     const len = fn(unit, ...args);
     const c = d + len / 2;
     const m = new THREE.Matrix4().makeRotationY(yaw);
     m.setPosition(start[0] - dir[0] * c, 0, start[1] - dir[1] * c);
-    kit.absorb(unit, m);
+    if(rig){host.position.setFromMatrixPosition(m);host.rotation.y=yaw;unit.addTo(host);rig.group.add(host);}else kit.absorb(unit, m);
+    if(unit.steamOutlet)(kit.steamOutlets??=[]).push(unit.steamOutlet.clone().applyMatrix4(m));
     d += len;
   }
   return d;
@@ -2251,7 +2502,7 @@ function trackAtX(track, x) {
       const t = (x - x1) / (x2 - x1);
       const len = Math.hypot(x2 - x1, z2 - z1);
       const s = Math.sign(x2 - x1);
-      return { p: [x, z1 + t * (z2 - z1)], dir: [(s * (x2 - x1)) / len, (s * (z2 - z1)) / len] };
+      return { p: [x, z1 + t * (z2 - z1)], dir: [(s * (x2 - x1)) / len, (s * (z2 - z1)) / len],ahead:(s>0?1-t:t)*len,behind:(s>0?t:1-t)*len };
     }
   }
   return null;
@@ -2274,15 +2525,27 @@ function passengerTrain(era) {
 
 // A passenger train standing at the depot on the main line, and a cut of freight cars on the
 // house track between Hail and Gridley streets (clear of the street crossings).
-export function addRolling(scene, data, year) {
+export function addRolling(scene, data, year, addReview=()=>{}) {
   const era = railEraFor(year);
   if (era === "none") return;
-  const kit = new Kit();
+  const kit = new Kit(), passengerKit=new Kit(),passenger=new THREE.Group(),rig={group:passenger,wheels:[],rods:[],crew:[]};
+  let control=createDeparture(0),direction=[0,0];
   const main = data.tracks.find((t) => t.id === "cbq-main");
   const siding = data.tracks.find((t) => t.id === "cbq-siding");
   if (main) {
     const at = trackAtX(main, -40);
-    if (at) layConsist(kit, passengerTrain(era), at.p, at.dir);
+    if (at) {
+      const length=layConsist(passengerKit, passengerTrain(era), at.p, at.dir,rig);
+      direction=at.dir;
+      control=createDeparture(at.behind>=length?Math.max(0,Math.min(720,at.ahead-55)):0);
+      const [x,z]=at.p,[dx,dz]=at.dir,offset=era==="diesel"?29:17,tx=x-offset*dx,tz=z-offset*dz;
+      // Sunlit three-quarter view at eye level above the ballast: avoids
+      // cutting the stack off the top of the screen as the closer stop did.
+      const distance=era==="diesel"?53:36;
+      for(const side of [1,-1])addReview("train-close","Railway · locomotive close-up",tx+side*dz*distance+dx*13,tz-side*dx*distance+dz*13,tx,tz,{altitude:7.6,pitch:era==="diesel"?.05:.12});
+      const cy=era==="diesel"?9:6.8,back=era==="diesel"?12:offset*1.77;
+      for(const side of [1,-1])addReview("train-cab","Railway · cab and crew",x-back*dx+side*dz*23,z-back*dz-side*dx*23,x-back*dx,z-back*dz,{altitude:cy,pitch:.13});
+    }
   }
   if (siding && FREIGHT_CUTS[era]) {
     const at = trackAtX(siding, 375);
@@ -2290,9 +2553,21 @@ export function addRolling(scene, data, year) {
   }
   const root = new THREE.Group();
   root.name = "rolling-stock";
-  kit.addTo(root);
+  kit.addTo(root);root.add(passenger);passenger.name="passenger-consist";
   ensureColor(root);
   scene.add(root);
+  const plumes=(passengerKit.steamOutlets||[]).map((p,i)=>createRailPlume(passenger,p,{seed:i+year}));
+  const update=(t,camera)=>{
+   const motion=control.update(t);
+   passenger.position.set(direction[0]*motion.distance,0,direction[1]*motion.distance);
+   for(const w of rig.wheels)w.pivot.rotation.x=motion.distance/w.r;
+   for(const rod of rig.rods)rod(motion.distance);
+   for(const c of rig.crew)c.update(t,motion.speed);
+   for(const p of plumes)p.update(t,camera,{direction,speed:motion.speed});
+  };
+  update.control=control;
+  root.userData.railRig={plumes,update,control,passenger,wheels:rig.wheels,rods:rig.rods,crew:rig.crew};update(0);
+  return update;
 }
 
 // Remount key: changes whenever the cars, lamps, rolling stock, or wagons change.

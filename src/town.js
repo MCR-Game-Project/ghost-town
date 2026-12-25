@@ -14,9 +14,10 @@ import { keepTexture } from "./dispose-town.js";
 import { mirrorPlat } from "./orient.js";
 import { drawFacadeSpec } from "./facade/assemble.js";
 import {routeForWagon,ovalPose} from "./equine-motion.js";
+import {automobileRoutes,createAutomobileMotion,carRouteClear} from "./automobile-motion.js";
 import {movingLeather} from "./horse-rig.js";
 import {paintMat} from "./vehicles.js";
-import { addRolling, addStreetLamps, buildCarInto, carCount, horseMixFor, Kit, makeHorse, makeWagon, paletteFor, styleForSlot, wagonKindFor } from "./vehicles.js";
+import { addRolling, addStreetLamps, buildCarInto, carCount, horseMixFor, Kit, makeHorse, makeWagon, makeMovingCar, paletteFor, styleForSlot, wagonKindFor } from "./vehicles.js";
 import { addPeople } from "./people.js";
 
 const FACING = { "+z": 0, "-z": Math.PI, "+x": Math.PI / 2, "-x": -Math.PI / 2 };
@@ -8384,9 +8385,9 @@ float sNoise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); f=f*f*(3.0-2.0*f);
   const keep = { wagon: new Set(mix.wagons), horse: new Set(mix.horses) };
   const rigSpots = [], equineUpdates=[], activeRoads=new Set(), movingRoutes=[];
   const reviewClear=(x,z)=>!colliders.some(c=>x>c.minX-1.4&&x<c.maxX+1.4&&z>c.minZ-1.4&&z<c.maxZ+1.4);
-  const addReview=(id,name,x,z,tx,tz)=>{
+  const addReview=(id,name,x,z,tx,tz,view={})=>{
     if(!Array.isArray(data.places)||data.places.some(p=>p.id===id)||!reviewClear(x,z))return;
-    data.places.push({id,name,x,z,look:[tx,tz]});
+    data.places.push({id,name,x,z,look:[tx,tz],...view});
   };
   for (const p of data.props) {
     if (!horseYears && ["horse", "wagon", "hitching", "trough"].includes(p.type)) continue;
@@ -8430,10 +8431,16 @@ float sNoise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); f=f*f*(3.0-2.0*f);
           else node.position.x=nearest.at+side*(nearest.width/2-10);
         }
         node.position.y=.075;rigSpots.push({x:node.position.x,z:node.position.z});equineUpdates.push(t=>rig.update(t,0,0));
-        const h=rig.horses[0],target=new THREE.Vector3(h.root.position.x,0,h.root.position.z+2);node.localToWorld(target);propRoot.worldToLocal(target);
+        const h=rig.horses[0],target=h.root.localToWorld(new THREE.Vector3(0,0,2));propRoot.worldToLocal(target);
         for(const offset of [-1,1]){
           const x=target.x+Math.cos(node.rotation.y)*offset*8,z=target.z-Math.sin(node.rotation.y)*offset*8;
           addReview("horse-harness","Street life · harness close-up",x,z,target.x,target.z);
+        }
+        // View the cargo, coach seating and running gear, not only the horse.
+        const rear=node.localToWorld(new THREE.Vector3(0,0,-1.8));propRoot.worldToLocal(rear);
+        for(const side of [-1,1]){
+          const x=rear.x+Math.cos(node.rotation.y)*side*10,z=rear.z-Math.sin(node.rotation.y)*side*10;
+          addReview("wagon-close","Street life · wagon close-up",x,z,rear.x,rear.z);
         }
       }
     }else{
@@ -8456,8 +8463,26 @@ float sNoise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); f=f*f*(3.0-2.0*f);
   }
   scene.add(propRoot);
   addStreetLamps(scene, lampSpots, groundYear);
-  addVehicles(data, mats, scene, groundYear, modernPaved, lampSpots, rigSpots);
-  addRolling(scene, data, groundYear);
+  const carRoutes=automobileRoutes(data,groundYear,movingRoutes,undefined,{modernPaved});
+  const carUpdates=[];
+  for(const [i,r] of carRoutes.entries()){
+    // Reserve the curved turning ends so vehicles cannot turn through parked cars.
+    for(const end of [r.from,r.to])for(const d of [-23,-12,0,12,23])for(const side of [-1,1]){
+      rigSpots.push(r.axis==="x"?{x:end+d,z:r.at+side*(r.width/2-5)}:{x:r.at+side*(r.width/2-5),z:end+d});
+    }
+    const style=groundYear>=1930&&groundYear<=1932&&i===0?"sedan31":styleForSlot(groundYear,i);
+    if(!style)continue;
+    const car=makeMovingCar(style,paletteFor(style,i),i),motion=createAutomobileMotion(r);
+    car.name="Animated automobile · "+style;scene.add(car);
+    const move=t=>{const pose=motion.update(t);car.position.set(pose.x,.075,pose.z);car.rotation.y=pose.yaw;car.userData.automobileRig.update({...pose,elapsed:t});};
+    move(0);carUpdates.push(move);
+    const pose=ovalPose(r,0),ahead=10,side=Math.sign(r.axis==="x"?pose.z-r.at:pose.x-r.at),shoulder=r.width/2-3.5;
+    const x=r.axis==="x"?pose.x+Math.sin(pose.yaw)*ahead:r.at+side*shoulder;
+    const z=r.axis==="x"?r.at+side*shoulder:pose.z+Math.cos(pose.yaw)*ahead;
+    addReview(i===0?"auto-traffic":"auto-traffic-"+i,"Street life · moving automobile",x,z,pose.x+Math.sin(pose.yaw)*4,pose.z+Math.cos(pose.yaw)*4);
+  }
+  addVehicles(data, mats, scene, groundYear, modernPaved, lampSpots, rigSpots,addReview,carRoutes);
+  const updateRail=addRolling(scene, data, groundYear, addReview);
 
   // Street looks taken from dated photographs. Each one is only on the years
   // whose patch sets streetStyle, and only on the street the picture shows.
@@ -8851,8 +8876,10 @@ float pNoise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); f=f*f*(3.0-2.0*f);
     if(updatePeople)updatePeople(elapsed,camera);
     if(equineStart===null)equineStart=elapsed;
     for(const update of equineUpdates)update(elapsed-equineStart);
+    for(const update of carUpdates)update(elapsed-equineStart);
+    updateRail?.(elapsed-equineStart,camera);
   };
-  return { colliders, picks, materials: mats, update: updateStreetLife, movingRoutes, changeGroups };
+  return { colliders, picks, materials: mats, update: updateStreetLife, movingRoutes, carRoutes, changeGroups, rail: updateRail?.control };
 }
 
 const streetLabelCache = new Map();
@@ -9012,7 +9039,7 @@ function ensureColor(root) {
 // The town had about 25 autos in 1908 and 35 assessed in 1912 (p.29, p.32). The 1954 Main
 // Street photographs (p.113-p.116) show rounded late-1940s and early-1950s sedans.
 // Counts and models per stop are estimates; the models are in vehicles.js (preview/vehicles).
-function addVehicles(data, mats, scene, year, modernPaved, lamps = [], rigs = []) {
+function addVehicles(data, mats, scene, year, modernPaved, lamps = [], rigs = [], addReview=()=>{},carRoutes=[]) {
   const n = carCount(year);
   if (!n) return;
   const byName = (name) => data.streets.find((s) => s.name === name && s.axis);
@@ -9046,9 +9073,24 @@ function addVehicles(data, mats, scene, year, modernPaved, lamps = [], rigs = []
     }
   }
   if (year >= 1950) otherCurb();
+  if(!eastMain&&!westMain){
+    for(const street of data.streets.filter(s=>s.axis&&!s.points&&s.width>=40)){
+      const seen=new Set();
+      for(const b of data.buildings.filter(b=>Math.abs((street.axis==="x"?b.z:b.x)-street.at)<100)){
+        const along=street.axis==="x"?b.x:b.z,across=street.axis==="x"?b.z:b.x;
+        const p=Math.round(along/30)*30,side=Math.sign(across-street.at)||1;
+        if(p<street.from+25||p>street.to-25||seen.has(p+":"+side))continue;
+        if(data.streets.some(o=>o.axis!==street.axis&&o.axis&&Math.abs(o.at-p)<o.width/2+16&&o.from<=street.at&&o.to>=street.at))continue;
+        seen.add(p+":"+side);
+        const c=street.at+side*(street.width/2-7);
+        spots.push(street.axis==="x"?{x:p,z:c,heading:side<0?Math.PI/2:-Math.PI/2}:{x:c,z:p,heading:side>0?0:Math.PI});
+      }
+    }
+  }
   // preview/vehicles: keep a parked car clear of a curb lamp post (slide it along the curb a
   // little, or leave that space empty).
   const clear = spots.filter((spot) => {
+    if(carRoutes.some(r=>!carRouteClear(r,spot.x,spot.z)))return false;
     // preview/vehicles round 2: leave a curb space empty beside a standing horse or wagon.
     if (rigs.some((r) => Math.abs(r.x - spot.x) < 12 && Math.abs(r.z - spot.z) < 9)) return false;
     const along = Math.abs(Math.sin(spot.heading)) > 0.5 ? "x" : "z";
@@ -9061,7 +9103,7 @@ function addVehicles(data, mats, scene, year, modernPaved, lamps = [], rigs = []
       if (Math.abs(shift) > 9) return false;
       spot[along] += shift;
     }
-    return true;
+    return !carRoutes.some(r=>!carRouteClear(r,spot.x,spot.z));
   });
   const kit = new Kit();
   clear.slice(0, n).forEach((spot, i) => {
@@ -9071,6 +9113,11 @@ function addVehicles(data, mats, scene, year, modernPaved, lamps = [], rigs = []
     m.setPosition(spot.x, 0.1, spot.z);
     kit.base = m;
     buildCarInto(kit, style, paletteFor(style, i));
+    if(i<3)for(const side of [-1,1]){
+      const rx=spot.x+Math.cos(spot.heading)*side*10+Math.sin(spot.heading)*4;
+      const rz=spot.z-Math.sin(spot.heading)*side*10+Math.cos(spot.heading)*4;
+      addReview("auto-close","Street life · automobile close-up",rx,rz,spot.x,spot.z);
+    }
   });
   kit.addTo(scene);
 }

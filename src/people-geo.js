@@ -433,11 +433,15 @@ export function makeWomanCollarGeo(lod = "hi") {
 
 export function makeLapelsGeo(lod = "hi") {
   const mk = (sx) => {
-    const strip = new THREE.BoxGeometry(0.11, 0.84, 0.05);
-    strip.rotateZ(sx * 0.20);
-    strip.rotateY(-sx * 0.18);
-    strip.translate(sx * 0.17, 4.26, 0.382);
-    return ensureVertexColors(strip, 0.90, 0.90, 0.90);
+    // Notched folded cloth; follow the convex chest rather than floating strips.
+    const outline=[[.10,3.89,.365],[.33,4.38,.343],[.25,4.45,.365],[.35,4.52,.300],[.22,4.69,.284],[.12,4.56,.355]];
+    const triangles=[0,1,2,0,2,5,2,3,4,2,4,5],v=[];
+    for(let i=0;i<triangles.length;i+=3){
+      const order=sx===1?[0,1,2]:[0,2,1];
+      for(const j of order){const [x,y,z]=outline[triangles[i+j]];v.push(x*sx,y,z+.025);}
+    }
+    const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(v,3));g.computeVertexNormals();
+    return ensureVertexColors(g,.90,.90,.90);
   };
   return mergeParts([mk(-1), mk(1)]);
 }
@@ -599,7 +603,20 @@ export function makeShoeGeo(lod = "hi") {
   sole.translate(0, -0.197, 0.17);
   const collar = new THREE.CylinderGeometry(0.125, 0.14, 0.14, segs(lod, 12, 6));
   collar.translate(0, -0.05, 0);
-  return mergeParts([vamp, heel, sole, collar]);
+  const parts=[vamp,heel,sole,collar];
+  if(lod==="hi"){
+    // Toe-cap seam and understated leather laces.
+    const seam=new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-.117,-.114,.245),new THREE.Vector3(-.07,-.031,.268),
+      new THREE.Vector3(0,-.020,.277),new THREE.Vector3(.07,-.031,.268),
+      new THREE.Vector3(.117,-.114,.245)]),16,.0045,5,false);
+    ensureVertexColors(seam,.66,.65,.62);parts.push(seam);
+    for(let i=0;i<3;i++){
+      const z=.040+i*.040,lace=new THREE.CylinderGeometry(.005,.005,.124,5);
+      lace.rotateZ(Math.PI/2);lace.translate(0,-.004,z);ensureVertexColors(lace,.62,.59,.55);parts.push(lace);
+    }
+  }
+  return mergeParts(parts);
 }
 
 export function makeUpperArmGeo(lod = "hi") {

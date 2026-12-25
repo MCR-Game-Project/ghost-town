@@ -56,11 +56,11 @@ export function routeForWagon(data,prop,used=new Set(),{minWidth=58,avoidStreet}
   const spans=[];let end=s.from;
   for(const [a,b] of cuts){if(a>end)spans.push([end,a]);end=Math.max(end,b);}
   if(end<s.to)spans.push([end,s.to]);
-  const viable=spans.map(([a,b])=>[a+30,b-30]).filter(([a,b])=>b-a>=75)
+  const viable=spans.map(([a,b])=>[a+34,b-34]).filter(([a,b])=>b-a>=75)
    .sort(([a,b],[c,d])=>Math.abs(clamp(along,a,b)-along)-Math.abs(clamp(along,c,d)-along));
   if(!viable.length)continue;
   let [from,to]=viable[0];if(to-from>240){const center=clamp(along,from+120,to-120);from=center-120;to=center+120;}
-  const radius=Math.min(11.2,(s.width-34)/2),phase=clamp(along-from,15,to-from-15);
+  const radius=Math.min(15.5,(s.width-30)/2),phase=clamp(along-from,15,to-from-15);
   return {...ovalRoute({axis:s.axis,at:s.at,from,to,radius,speed:4.6,phase}),street:s.name,width:s.width};
  }
  return null;

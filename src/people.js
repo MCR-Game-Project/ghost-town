@@ -1,4 +1,4 @@
-import {faceMotion,clothMotion,faceDelta,garmentDelta,addMotionTargets} from "./person-motion.js";
+import {faceMotion,clothMotion,faceDelta,garmentDelta,addMotionTargets,handCurlDelta,handGesture} from "./person-motion.js";
 import {routeMotion,gaitForDistance,safePath,estimatedStreetCount} from "./street-life.js";
 import * as THREE from "three";
 import { worldToPlat } from "./orient.js";
@@ -1266,8 +1266,8 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
   const uArmLo = makeUpperArmGeo("lo");
   const fArmHi = makeForearmGeo("hi");
   const fArmLo = makeForearmGeo("lo");
-  const handHi = makeHandGeo("hi");
-  const handLo = makeHandGeo("lo");
+  const handGeo=(lod,side)=>addMotionTargets(makeHandGeo(lod),1,(x,y,z)=>handCurlDelta(x,y,z,side));
+  const handHi=handGeo("hi",1),handLo=handGeo("lo",1),handHiL=handGeo("hi",-1),handLoL=handGeo("lo",-1);
   const puffHi = makePuffSleeveGeo("hi");
   const puffLo = makePuffSleeveGeo("lo");
 
@@ -1281,7 +1281,7 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
   const uArmsR = makePart(uArmHi, uArmLo);
   const fArmsL = makePart(fArmHi, fArmLo);
   const fArmsR = makePart(fArmHi, fArmLo);
-  const handsL = makePart(handHi, handLo, matSkin, false);
+  const handsL = makePart(handHiL, handLoL, matSkin, false);
   const handsR = makePart(handHi, handLo, matSkin, false);
   const puffsL = makePart(puffHi, puffLo);
   const puffsR = makePart(puffHi, puffLo);
@@ -1499,7 +1499,7 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
     out.ankle.copy(ankleMat);
   };
 
-  const setArmChain = (i, side, sx, sy, uRx, uRy, uRz, elbowRx, buildS, uPart, fPart, hPart, puffPart, showPuff) => {
+  const setArmChain = (i, side, sx, sy, uRx, uRy, uRz, elbowRx, buildS, uPart, fPart, hPart, puffPart, showPuff, gesture) => {
     pos.set(sx, sy, 0);
     euler.set(uRx, uRy, uRz, "YXZ");
     quat.setFromEuler(euler);
@@ -1530,14 +1530,14 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
     setMat(fPart, i, finalMat);
 
     pos.set(0, -0.86, 0);
-    euler.set(-0.08, side * 0.14, side * -0.04, "YXZ");
+    euler.set(gesture.wristPitch,gesture.wristYaw,side*-.04,"YXZ");
     quat.setFromEuler(euler);
     scl.set(1, 1, 1);
     partMat.compose(pos, quat, scl);
     wristMat.multiplyMatrices(elbowMat, partMat);
 
     finalMat.multiplyMatrices(upperPose, wristMat);
-    setMat(hPart, i, finalMat);
+    setMat(hPart, i, finalMat,[gesture.curl]);
     if(side===1){setMat(parcels,i,finalMat);setMat(shoppingBags,i,finalMat);}
   };
 
@@ -1792,8 +1792,8 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
       const shoulderX = (p.torsoKind === "woman" ? 0.45 : p.torsoKind === "shirt" ? 0.50 : 0.54) * bw;
       const armFlare = hasSkirt ? 0.11 : 0.045;
       const armBuild = bw * (p.role === "woman" || child ? 0.84 : 0.96);
-      setArmChain(i, -1, -shoulderX, 4.48, uArmRxL, uArmRyL, -armFlare + uArmRzL, elbowRxL, armBuild, uArmsL, fArmsL, handsL, puffsL, p.puffSleeve);
-      setArmChain(i, 1, shoulderX, 4.48, uArmRxR, uArmRyR, armFlare + uArmRzR, elbowRxR, armBuild, uArmsR, fArmsR, handsR, puffsR, p.puffSleeve);
+      setArmChain(i, -1, -shoulderX, 4.48, uArmRxL, uArmRyL, -armFlare + uArmRzL, elbowRxL, armBuild, uArmsL, fArmsL, handsL, puffsL, p.puffSleeve,handGesture(elapsed,performanceSeed,-1,{walking:a.kind==="walk",chat:talking}));
+      setArmChain(i, 1, shoulderX, 4.48, uArmRxR, uArmRyR, armFlare + uArmRzR, elbowRxR, armBuild, uArmsR, fArmsR, handsR, puffsR, p.puffSleeve,handGesture(elapsed,performanceSeed,1,{walking:a.kind==="walk",chat:talking,carry:!!a.carry}));
 
       // Head matrix (shared by skull, eyes, brows, mouth, beard, hair, and hat)
       const headS = child ? 1.13 : .98;
