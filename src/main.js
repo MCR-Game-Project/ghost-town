@@ -122,6 +122,13 @@ let mode = "walk";
 let colliders = [];
 let picks = null;
 let townUpdate = null;
+let railControl = null;
+const railButton=document.getElementById('rail-depart');
+railButton.addEventListener('click',()=>{
+  if(!railControl?.available)return;
+  if(railControl.state==='parked')railControl.depart();else railControl.reset();
+  railButton.textContent=railControl.state==='parked'?'Depart train':'Return train to depot';
+});
 let town = null;
 let townSource = null;
 let populationByYear = new Map();
@@ -467,7 +474,7 @@ function goToPlace(place) {
   const dx = place.look[0] - place.x;
   const dz = place.look[1] - place.z;
   yaw = Math.atan2(-dx, -dz);
-  pitch = -0.05;
+  pitch = place.pitch ?? -0.05;
   if (mode !== "walk") enterWalk();
   applyWalkCamera();
   const where = document.getElementById("where");
@@ -1433,6 +1440,7 @@ function applyTownPatch(data, patch) {
 function disposeTown() {
   finishTimeChange();
   townUpdate = null;
+  railControl=null;railButton.hidden=true;
   const doomed = [...townGroup.children];
   for (const obj of doomed) townGroup.remove(obj);
   disposeObjects(doomed);
@@ -1597,6 +1605,7 @@ function mountTown(builtYear, sliderYear = builtYear, source = "user") {
   colliders = built.colliders;
   picks = built.picks;
   townUpdate = built.update || null;
+  railControl=built.rail||null;railButton.hidden=!railControl?.available;railButton.textContent='Depart train';
   shownBuiltYear = builtYear;
   const quality = document.getElementById("quality");
   if (quality) applyQuality(quality.value);

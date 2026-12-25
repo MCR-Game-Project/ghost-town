@@ -4,7 +4,7 @@ const TAU=Math.PI*2;
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 // Sculpted smooth elliptical sections along center line. More rings at
 // shoulder, knee, jaw and muzzle; capped end rings for realistic silhouettes.
-export function equineLoft(k,mat,rings,segments=24){
+export function equineLoft(k,mat,rings,segments=24,colorAt=null){
  const pts=[],inds=[],colors=[];
  for(let i=0;i<rings.length;i++){
   const [x,y,z,rx,ry]=rings[i],p=rings[Math.max(0,i-1)],n=rings[Math.min(rings.length-1,i+1)];
@@ -12,8 +12,8 @@ export function equineLoft(k,mat,rings,segments=24){
   for(let j=0;j<segments;j++){
    const a=j*TAU/segments,c=Math.cos(a),s=Math.sin(a);
    pts.push(x+c*rx,y+s*ry*dz/l,z-s*ry*dy/l);
-   const shade=.89+.095*s+.015*Math.sin(j*3+i*2);
-   colors.push(shade,shade,shade);
+   const shade=.89+.095*s+.015*Math.sin(j*3+i*2)+.009*Math.sin(j*11.2+i*17.4);
+   colors.push(...(colorAt?colorAt(i,a,shade):[shade,shade,shade]));
   }
  }
  for(let i=0;i<rings.length-1;i++)for(let j=0;j<segments;j++){const a=i*segments+j,b=i*segments+(j+1)%segments,c=a+segments,d=b+segments;inds.push(a,b,c,b,d,c);}
@@ -53,13 +53,21 @@ export function makeEquine(Kit,paintMat,{coat="#65452f",heavy=false,mode="team",
    loop(k,leather,pts,.065);tube(k,leather,[[0,4.83,.37],[0,4.80,-1.1],[0,4.52,-2.04]],.055);
    tube(k,leather,[[-.83*bw,3.54,-1.51],[-.65*bw,3.33,-2.2],[0,3.24,-2.45],[.65*bw,3.33,-2.2],[.83*bw,3.54,-1.51]],.096);
    for(const sd of [-1,1]){tube(k,leather,[[sd*.43,4.73,-.16],[sd*.68*bw,4.08,-1.45],[sd*.83*bw,3.54,-1.51]],.034);k.ring(brass,.085,.018,sd*.94*bw,3.57,.08,"x",12);}
+   for(const sd of [-1,1]){
+    const x=sd*.945*bw;
+    // Cast buckle/stud and a loop keeper on each side of the girth.
+    k.rbox(iron,x,3.78,.08,.055,.27,.17,.03);
+    k.rbox(leather,x+sd*.018,3.78,.08,.04,.19,.107,.015);
+    k.rod(brass,[x+sd*.053,3.68,.08],[x+sd*.053,3.87,.08],.013,6);
+    for(const yy of [3.38,3.49,3.60])k.sphere(edge,.022,x+sd*.011,yy,.08,.42,1,1,8);
+   }
   }
  });
  const neck=makePart(Kit,body,"horse-neck",k=>{
   equineLoft(k,hide,[[0,-.39,-.24,.42*bw,.55],[0,.04,.06,.52*bw,.77],[0,.53,.44,.45*bw,.70],[0,1.10,.78,.35*bw,.50],[0,1.64,1.10,.26,.34],[0,1.94,1.30,.19,.24],[0,2.04,1.39,.025,.04]],26);
   // Mane travels down the curved neck with a ragged lower edge.
   equineLoft(k,mane,[[0,.74,-.42,.04,.04],[0,1.00,-.23,.16,.14],[0,1.42,.15,.18,.16],[0,1.76,.48,.16,.13],[0,2.03,.93,.12,.10],[0,2.09,1.22,.04,.05]],20);
-  for(let j=0;j<9;j++){const t=j/8;const y=.88+1.15*t,z=-.24+1.12*t,taper=.10+.05*Math.sin(j*2.1);tube(k,mane,[[.045,y,z],[.15,y-.13,z+.04],[.21,y-.35-taper,z+.17]],.035,7);}
+  for(let j=0;j<19;j++){const t=j/18;const y=.88+1.15*t,z=-.24+1.12*t,taper=.10+.05*Math.sin(j*2.1);tube(k,mane,[[.045,y,z],[.15,y-.13,z+.04],[.21,y-.35-taper,z+.17]],.035,7);}
   if(mode==="team"){
    // Padded oval draft collar and curved hames, following shoulder.
    const pts=[];for(let j=0;j<24;j++){let a=j*TAU/24;pts.push([Math.sin(a)*.63*bw,.40+Math.cos(a)*.83,.40-Math.cos(a)*.31]);}
@@ -71,10 +79,23 @@ export function makeEquine(Kit,paintMat,{coat="#65452f",heavy=false,mode="team",
  });
  neck.position.set(0,3.93,1.40);
  const head=makePart(Kit,neck,"horse-head",k=>{
-  equineLoft(k,hide,[[0,.12,-.24,.03,.04],[0,.03,-.10,.26,.32],[0,-.18,.17,.31,.36],[0,-.38,.42,.28,.29],[0,-.58,.64,.21,.26],[0,-.85,.93,.19,.20],[0,-1.00,1.12,.22,.18],[0,-1.06,1.22,.06,.09]],30);
+  const faceMat=hide.clone();faceMat.color.set(0xffffff);
+  const base=new THREE.Color(coat),cream=new THREE.Color("#e6d7bf"),mark=seed%4;
+  const faceColor=(i,a,shade)=>{
+   const width=mark===1?[0,.32,.38,.28,.18,.20,.18,0][i]:mark===2?[0,.16,.25,.13,.12,.08,.15,0][i]:mark===3?[0,.18,.26,.04,0,0,0,0][i]:0;
+   const delta=Math.abs(a-Math.PI/2),blend=width?clamp((width-delta)*6+.30,0,1):0;
+   const c=base.clone().lerp(cream,blend).multiplyScalar(shade);return [c.r,c.g,c.b];
+  };
+  equineLoft(k,faceMat,[[0,.12,-.24,.03,.04],[0,.03,-.10,.26,.32],[0,-.18,.17,.31,.36],[0,-.38,.42,.28,.29],[0,-.58,.64,.21,.26],[0,-.85,.93,.19,.20],[0,-1.00,1.12,.22,.18],[0,-1.06,1.22,.06,.09]],48,faceColor);
   k.sphere(shade,.25,0,-.98,1.04,1.04,.78,1.03,20);
+  // Forelock follows the poll and lies between the ears, not over the eyes.
+  for(let j=0;j<7;j++){
+   const x=(j-3)*.033;
+   tube(k,mane,[[x,.19,-.13],[x*.83,.09,.09],[x*.62,-.025,.24],[x*.46,-.14,.30]],.025,9);
+  }
   for(const sd of [-1,1]){
    k.sphere(nostril,.073,sd*.195,-.96,1.15,.40,1,1.25,12);k.sphere(eye,.075,sd*.278,-.24,.24,.45,.86,1.1,16);
+   k.sphere(paintMat("#9b8a73",.22,0),.015,sd*.310,-.221,.253,.55,.74,1,8);
    tube(k,shade,[[sd*.28,-.17,.16],[sd*.31,-.17,.25],[sd*.285,-.22,.32]],.025,10);
    tube(k,shade,[[sd*.19,-1.06,1.13],[sd*.18,-1.13,.91],[sd*.18,-1.08,.78]],.016,10);
    // Cheekpiece, noseband, browband, bit ring. Blinders only driving.
@@ -110,9 +131,14 @@ export function makeEquine(Kit,paintMat,{coat="#65452f",heavy=false,mode="team",
   const lowerCoat=sock?paintMat("#bdb4a1",.91,0):point;
   let cannon=makeSegment(Kit,root,"horse-cannon",lowerCoat,[[.025,.13,.13],[-.24,.105,.11],[-.70,.105,.11],[-1.19,.13,.14]]);
   const hoof=makePart(Kit,root,"horse-hoof",k=>{
+   // Rounded fetlock covers the articulated end of the cannon bone.
+   k.sphere(lowerCoat,.147,0,.32,-.025,1,1.13,1,16);
    equineLoft(k,lowerCoat,[[0,.39,-.04,.13,.13],[0,.27,0,.14,.13],[0,.20,.035,.15,.14]],14);
    // Broad sole, tapered hoof wall and forward toe.
    equineLoft(k,hoofMat,[[0,.25,.02,.14,.15],[0,.12,.07,.17,.19],[0,.015,.09,.19,.22],[0,0,.09,.16,.18]],18);
+   // A narrow steel shoe wraps the toe and quarters; the sole stays at grade.
+   const shoe=[];for(let j=0;j<=18;j++){const a=-Math.PI*.76+j*Math.PI*1.52/18;shoe.push([Math.sin(a)*.169,.018,.09+Math.cos(a)*.205]);}
+   tube(k,iron,shoe,.015,20);
    if(heavy){for(let j=0;j<9;j++){const a=j*TAU/9;k.sphere(point,.10,Math.cos(a)*.13,.27,Math.sin(a)*.13,.57,1.45,.62,8);}}
   });
   legs.push({front,x,z,upper,lower,cannon,hoof});
@@ -127,7 +153,7 @@ export function makeEquine(Kit,paintMat,{coat="#65452f",heavy=false,mode="team",
   update(t,distance=0,speed=0){
    const moving=clamp(speed/.9,0,1),step=distance/(5.1*s)*TAU;
    const bob=moving*.045*Math.cos(2*step+seed)+.009*Math.sin(t*1.5+seed);
-   body.position.y=bob;body.rotation.x=moving*.013*Math.sin(step);
+   body.position.y=bob;body.scale.x=1+.006*Math.sin(t*1.9+seed);body.rotation.x=moving*.013*Math.sin(step);
    neck.rotation.x=.025*Math.sin(t*.68+seed)+moving*.048*Math.sin(step+.3);
    head.rotation.x=-neck.rotation.x*.65+.025*Math.sin(t*.9+seed);
    head.rotation.y=.025*Math.sin(t*.47+seed);
@@ -164,7 +190,7 @@ export function movingLeather(parent,mat,radius=.027,segments=12){
    const u=i/segments;p.copy(a).lerp(b,u);p.y-=Math.sin(Math.PI*u)*sag;
    tangent.copy(b).sub(a);tangent.y-=Math.PI*Math.cos(Math.PI*u)*sag;tangent.normalize();
    right.crossVectors(tangent,ref);if(right.lengthSq()<.001)right.set(1,0,0);else right.normalize();up.crossVectors(right,tangent).normalize();
-   for(let j=0;j<6;j++){let angle=j*TAU/6,off=(i*6+j)*3;vertices[off]=p.x+radius*(right.x*Math.cos(angle)+up.x*Math.sin(angle));vertices[off+1]=p.y+radius*(right.y*Math.cos(angle)+up.y*Math.sin(angle));vertices[off+2]=p.z+radius*(right.z*Math.cos(angle)+up.z*Math.sin(angle));}
+   for(let j=0;j<6;j++){let angle=j*TAU/6,off=(i*6+j)*3;vertices[off]=p.x+radius*(right.x*Math.cos(angle)+up.x*Math.sin(angle)*.38);vertices[off+1]=p.y+radius*(right.y*Math.cos(angle)+up.y*Math.sin(angle)*.38);vertices[off+2]=p.z+radius*(right.z*Math.cos(angle)+up.z*Math.sin(angle)*.38);}
   }
   geo.attributes.position.needsUpdate=true;geo.computeVertexNormals();
  }};
