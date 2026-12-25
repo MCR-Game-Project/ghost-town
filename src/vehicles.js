@@ -6,6 +6,10 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
+import {makeEquine,movingLeather} from "./horse-rig.js";
+import {wheelAngle} from "./equine-motion.js";
+import {makeHeadGeo,makeTorsoMenGeo,makeHandGeo} from "./people-geo.js";
+
 const TAU = Math.PI * 2;
 const KEEP = new Set(["position", "normal", "uv", "color"]);
 
@@ -349,7 +353,7 @@ function wagonWheelSet(k, xs, cy, z, r, spokes, paint, tread = 0.22) {
 
 // Farm or freight wagon (Studebaker/Bain pattern) with a pair of draft horses on the pole.
 // Green box and red running gear were the common factory finish (estimate).
-function farmWagon(k, variant, h) {
+function farmWagon(k, variant, h, rig) {
   const box = paintMat(variant === "freight" ? "#5d4a36" : "#3f5a3a", 0.75, 0);
   const gear = paintMat("#8a3426", 0.7, 0);
   const stripe = paintMat("#c9a24a", 0.6, 0.1);
@@ -362,7 +366,7 @@ function farmWagon(k, variant, h) {
   const rf = 1.85;
   // Running gear: axles, bolsters, reach, hounds.
   k.cyl(iron, 0.12, 0.12, 5.2, 0, rr, zr, "x", 8);
-  k.cyl(iron, 0.12, 0.12, 5.0, 0, rf, zf, "x", 8);
+  rig.frontAxle(zf,rf,5.0,.12);
   k.box(gear, 0, rr + 0.25, zr, 4.4, 0.32, 0.42);
   k.box(gear, 0, rr + 0.62, zr, 3.7, 0.38, 0.4);
   k.box(gear, 0, rf + 0.25, zf, 4.2, 0.3, 0.4);
@@ -373,8 +377,10 @@ function farmWagon(k, variant, h) {
     k.strut(gear, sd * 0.85, zf + 0.1, rf + 0.15, zf - 3.2, rr - 0.05, 0.16, 0.16);
     k.strut(gear, sd * 0.75, zr - 0.1, rr + 0.1, zr + 2.4, rr - 0.08, 0.14, 0.14);
   }
-  wagonWheelSet(k, [-2.45, 2.45], rr, zr, rr, 14, gear);
-  wagonWheelSet(k, [-2.35, 2.35], rf, zf, rf, 12, gear);
+  for(const [xs,cy,z,r,spokes] of [[[-2.45,2.45],rr,zr,rr,14],[[-2.35,2.35],rf,zf,rf,12]])for(const x of xs){
+    rig.wheel(x,cy,z,r,{spokes,spoke:gear,rim:gear,hub:gear,tire:F.iron(),tread:.22,hubR:.3,hubLen:.85,spokeW:.1,spokeD:.15});
+  }
+  const under=k;k=rig.bodyKit;
   // Box: floor, lower box, flare boards (top box), cleats and irons.
   const yb = rr + 0.85;
   const zc = -0.35;
@@ -414,19 +420,21 @@ function farmWagon(k, variant, h) {
   } else if (h % 2 === 0) {
     for (let i = 0; i < 5; i++) k.rbox(sack, -0.8 + (i % 2) * 1.5, yb + 0.5 + Math.floor(i / 2) * 0.5, zc - 3 + i * 0.9, 1.3, 0.75, 1.9, 0.3, 0, 0.2 * (i % 3), 0);
   }
+  rig.driver(sy+.10,sz);
   // Pole (tongue), doubletree, singletrees, neck yoke.
+  k=under;
   const tipZ = zf + 9.2;
   k.strut(gear, 0, zf + 0.5, rf + 0.35, tipZ, 3.9, 0.24, 0.26);
   k.box(gear, 0, rf + 0.55, zf + 1.6, 3.4, 0.16, 0.2);
   for (const sd of [-1, 1]) k.box(gear, sd * 1.55, rf + 0.55, zf + 1.85, 2.0, 0.12, 0.16);
   k.box(gear, 0, 4.05, tipZ - 1.0, 3.4, 0.16, 0.18);
   // Team either side of the pole.
-  horseInto(k, -1.6, zf + 6.4, HORSE_COATS[h % HORSE_COATS.length], true);
-  horseInto(k, 1.6, zf + 6.4, HORSE_COATS[(h + 2) % HORSE_COATS.length], true);
+  rig.horse(-1.6,zf+6.4,HORSE_COATS[h%HORSE_COATS.length],true,"team",h*2,{singletreeZ:zf+1.85,singletreeY:rf+.55,yokeZ:tipZ-1,yokeY:4.05});
+  rig.horse(1.6,zf+6.4,HORSE_COATS[(h+2)%HORSE_COATS.length],true,"team",h*2+1,{singletreeZ:zf+1.85,singletreeY:rf+.55,yokeZ:tipZ-1,yokeY:4.05});
 }
 
 // Top buggy or two-seat surrey on light wheels, one driving horse in shafts.
-function townRig(k, variant, h) {
+function townRig(k, variant, h, rig) {
   const surrey = variant === "surrey";
   const body = paintMat("#141312", 0.35, 0.15);
   const gear = paintMat(h % 2 ? "#7e2a22" : "#1a1918", 0.45, 0.1);
@@ -437,10 +445,10 @@ function townRig(k, variant, h) {
   const rr = 1.85;
   const rf = 1.68;
   k.cyl(F.iron(), 0.08, 0.08, 4.8, 0, rr, zr, "x", 8);
-  k.cyl(F.iron(), 0.08, 0.08, 4.6, 0, rf, zf, "x", 8);
+  rig.frontAxle(zf,rf,4.6,.08);
   for (const x of [-2.35, 2.35]) {
-    spokedWheel(k, x, rr, zr, rr, { spokes: 16, spoke: gear, rim: gear, hub: gear, tire: F.iron(), tread: 0.12, hubR: 0.22, hubLen: 0.6, spokeW: 0.06, spokeD: 0.08 });
-    spokedWheel(k, x, rf, zf, rf, { spokes: 14, spoke: gear, rim: gear, hub: gear, tire: F.iron(), tread: 0.12, hubR: 0.2, hubLen: 0.55, spokeW: 0.06, spokeD: 0.08 });
+    rig.wheel(x, rr, zr, rr, { spokes: 16, spoke: gear, rim: gear, hub: gear, tire: F.iron(), tread: 0.12, hubR: 0.22, hubLen: 0.6, spokeW: 0.06, spokeD: 0.08 });
+    rig.wheel(x, rf, zf, rf, { spokes: 14, spoke: gear, rim: gear, hub: gear, tire: F.iron(), tread: 0.12, hubR: 0.2, hubLen: 0.55, spokeW: 0.06, spokeD: 0.08 });
   }
   // Elliptic springs over each axle and a perch between them.
   for (const [zz, ry] of [[zr, rr], [zf, rf]]) {
@@ -449,6 +457,7 @@ function townRig(k, variant, h) {
     k.place(F.iron(), g, 0, ry + 0.55, zz);
   }
   k.box(gear, 0, rr + 0.2, (zr + zf) / 2, 0.16, 0.14, zf - zr);
+  const under=k;k=rig.bodyKit;
   // Body: piano box, dash, seat(s).
   const len = surrey ? 7.6 : 5.6;
   const zc = (zr + zf) / 2 + 0.1;
@@ -482,12 +491,14 @@ function townRig(k, variant, h) {
     for (const bz of [s - 1.05, s - 0.55, s + 0.35]) k.ring(F.iron(), 1.23, 0.03, 0, cy, bz, "z", 14, Math.PI);
     for (const sd of [-1, 1]) k.strut(F.iron(), sd * 1.22, s + 0.4, cy, s - 0.2, yb + 1.2, 0.05, 0.05);
   }
+  rig.driver(yb+1.37,seats[0],!surrey);
+  k=under;
   // Shafts to the horse, crossbar, whiffletree.
   const ys = yb + 0.15;
   for (const sd of [-1, 1]) k.strut(gear, sd * 1.05, zf + 0.2, ys, zf + 8.6, 3.95, 0.12, 0.14);
   k.box(gear, 0, ys + 0.05, zf + 0.6, 2.2, 0.12, 0.14);
   k.box(gear, 0, ys + 0.1, zf + 1.0, 1.6, 0.1, 0.12);
-  horseInto(k, 0, zf + 5.4, HORSE_COATS[(h + 1) % HORSE_COATS.length], false);
+  rig.horse(0,zf+5.4,HORSE_COATS[(h+1)%HORSE_COATS.length],false,"shaft",h,{singletreeZ:zf+1,singletreeY:ys+.1,yokeZ:zf+8.6,yokeY:3.95});
 }
 
 // Wagon kind by year and slot (estimates; SOURCES.md).
@@ -497,27 +508,84 @@ export function wagonKindFor(year, slot) {
   return kinds[slot % 3];
 }
 
+// Wheels rotate independently; painted bodies, axles and the harness
+// remain distinct assemblies. Return a Group for compatibility with town props.
 export function makeWagon(kind = "farm", seed = 0) {
-  const g = new THREE.Group();
-  const k = new Kit();
-  if (kind === "buggy" || kind === "surrey") townRig(k, kind, seed);
-  else farmWagon(k, kind, seed);
-  k.addTo(g);
-  return g;
+  const g=new THREE.Group(),k=new Kit(),bodyKit=new Kit(),body=new THREE.Group();
+  g.name=kind+" horse-drawn rig";body.name="wagon-body";g.add(body);
+  const wheels=[],horses=[],links=[],frontAxle=new THREE.Group();g.add(frontAxle);frontAxle.name="pivoting-front-axle";
+  let hands=[];
+  const leather=F.leather(),harness=paintMat("#282019",.86,.04);
+  const rig={bodyKit,
+    frontAxle(z,y,len,r){
+      frontAxle.position.set(0,y,z);const a=new Kit();a.cyl(F.iron(),r,r,len,0,0,0,"x",10);a.addTo(frontAxle);
+    },
+    wheel(x,y,z,r,opts){
+      const wk=new Kit(new THREE.Matrix4().makeTranslation(-x,-y,-z)),wheel=new THREE.Group();
+      spokedWheel(wk,x,y,z,r,opts);wk.addTo(wheel);wheel.name="rolling-wheel";
+      if(z>0){wheel.position.set(x,y-frontAxle.position.y,z-frontAxle.position.z);frontAxle.add(wheel);}
+      else {wheel.position.set(x,y,z);g.add(wheel);}
+      wheels.push({wheel,r,x});
+    },
+    driver(y,z,lowTop=false){
+      const dc=new THREE.Color(seed%2?"#41423e":"#454036"),coat=paintMat("#"+dc.getHexString(),.86,0),pants=paintMat("#393631",.92,0),skin=paintMat("#b78d73",.86,0),hat=paintMat("#292520",.8,0);
+      // Seat height is recorded by each wagon kit. Knees project forward
+      // and hands rest just above the dash, gripping the reins.
+      const x=-.29,hs=lowTop?.80:.90;
+      const torso=makeTorsoMenGeo("hi");torso.scale(hs,hs,hs);torso.translate(x,y-3.40*hs,z-.08);bodyKit.put(coat,torso);
+      const head=makeHeadGeo("hi");head.scale(lowTop?.79:.88,lowTop?.79:.88,lowTop?.79:.88);head.translate(x,y+(lowTop?1.24:1.46),z-.04);bodyKit.put(skin,head);
+      bodyKit.cyl(hat,.29,.31,.21,x,y+(lowTop?1.91:2.17),z-.06,"y",18);bodyKit.cyl(hat,.42,.43,.045,x,y+(lowTop?1.81:2.07),z-.06,"y",20);
+      for(const sd of [-1,1]){
+        bodyKit.rbox(pants,x+sd*.20,y+.12,z+.55,.35,.35,1.12,.12);
+        bodyKit.rbox(pants,x+sd*.20,y-.37,z+1.0,.27,.95,.28,.08);
+        bodyKit.rbox(F.black(),x+sd*.20,y-.84,z+1.16,.28,.23,.53,.05);
+        const hand=[x+sd*.24,y+.80,z+.96];
+        bodyKit.rod(coat,[x+sd*.45,y+1.12,z-.08],[x+sd*.44,y+.61,z+.40],.135,9);
+        bodyKit.rod(coat,[x+sd*.44,y+.61,z+.40],hand,.105,9);
+        bodyKit.sphere(skin,.115,...hand,.8,.82,1.27,12);
+        hands.push(new THREE.Vector3(...hand));
+      }
+    },
+    horse(x,z,coat,heavy,mode,s,attach){
+      const h=makeEquine(Kit,paintMat,{coat,heavy,mode,seed:s});h.root.position.set(x,0,z);g.add(h.root);horses.push(h);
+      for(const side of [-1,1]){
+        const singletree=new THREE.Vector3(x+side*(mode==="team"?.92:.75),attach.singletreeY,attach.singletreeZ);
+        const trace=movingLeather(g,harness,.037),rein=movingLeather(g,leather,.021),holdback=movingLeather(g,harness,.036);
+        links.push(()=>{trace.update(h.anchor("trace",side,g),singletree,.045);
+          const hand=hands[side<0?0:1]?.clone()||new THREE.Vector3(0,5,0);hand.applyMatrix4(body.matrix);
+          rein.update(h.anchor("bit",side,g),hand,.24);
+          const back=new THREE.Vector3(mode==="team"?x+side*.78:side*1.05,attach.singletreeY+.28,attach.singletreeZ+.40);
+          holdback.update(h.anchor("breech",side,g),back,.09);
+        });
+      }
+      if(mode==="team"){
+        const link=movingLeather(g,harness,.043);
+        links.push(()=>link.update(h.anchor("yoke",x<0?1:-1,g),new THREE.Vector3(x,attach.yokeY,attach.yokeZ),.045));
+      } else for(const side of [-1,1]){
+        const tug=movingLeather(g,harness,.040);
+        links.push(()=>tug.update(h.anchor("breech",side,g),new THREE.Vector3(side*1.05,3.65,z+.30),.075));
+      }
+    }
+  };
+  if(kind==="buggy"||kind==="surrey")townRig(k,kind,seed,rig);else farmWagon(k,kind,seed,rig);
+  k.addTo(g);bodyKit.addTo(body);
+  g.userData.equineRig={kind,wheels,horses,links,update(t,distance=0,speed=0,curvature=0,turnRadians=0){
+    frontAxle.rotation.y=Math.max(-.47,Math.min(.47,Math.atan(curvature*6.2)));
+    for(const {wheel,r,x} of wheels)wheel.rotation.x=wheelAngle(distance-turnRadians*x,r);
+    const spring=kind==="buggy"||kind==="surrey"?1:.32;
+    body.position.y=spring*Math.min(speed/4,1)*.034*Math.sin(distance*3.8);
+    body.rotation.z=spring*Math.min(speed/4,1)*.007*Math.sin(distance*2.1);body.updateMatrix();
+    for(const h of horses)h.update(t,distance,speed);
+    for(const link of links)link();
+  }};
+  g.userData.equineRig.update(0);return g;
 }
 
-// Saddle horse tied at a rail.
+// Saddled street horse: no draft collar or disconnected wagon traces.
 export function makeHorse(seed = 0) {
-  const g = new THREE.Group();
-  const k = new Kit();
-  horseInto(k, 0, 0, HORSE_COATS[seed % HORSE_COATS.length], false);
-  const leather = paintMat("#4a2e1d", 0.7, 0);
-  k.rbox(leather, 0, 4.72, 0.1, 1.5, 0.3, 1.9, 0.12);
-  k.rbox(leather, 0, 4.92, -0.65, 1.1, 0.42, 0.35, 0.1);
-  k.box(leather, 0, 4.85, 0.75, 0.4, 0.4, 0.3);
-  for (const sd of [-1, 1]) k.box(leather, sd * 0.8, 4.0, 0.1, 0.06, 1.3, 0.9);
-  k.addTo(g);
-  return g;
+  const h=makeEquine(Kit,paintMat,{coat:HORSE_COATS[seed%HORSE_COATS.length],mode:"saddle",seed});
+  h.root.userData.equineRig={kind:"saddle",horses:[h],update:(t,distance=0,speed=0)=>h.update(t,distance,speed)};
+  return h.root;
 }
 
 // ---------------------------------------------------------------- motor cars

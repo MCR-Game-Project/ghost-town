@@ -85,6 +85,14 @@ for(const id of ["street-life","street-life-face","street-life-cloth"]){
  assert([p.x,p.z,...p.look].every(Number.isFinite));
 }
 console.log("PASS street-life face and clothing destinations in actual mirrored town");
+assert(model.movingRoutes.length>0);
+for(const id of ["horse-traffic","horse-harness","horse-close"]){const p=city.places.find(p=>p.id===id);assert(p,id);assert([p.x,p.z,...p.look].every(Number.isFinite));}
+const wagonNodes=[];parent.traverse(o=>{if(o.userData?.equineRig?.wheels)wagonNodes.push(o);});
+assert(wagonNodes.length>0);model.update(0,{position:new THREE.Vector3(0,5,0)});
+const initial=wagonNodes.map(o=>o.parent.position.clone());
+model.update(5,{position:new THREE.Vector3(0,5,0)});
+assert(wagonNodes.some((o,i)=>!o.parent.position.equals(initial[i])));
+console.log("PASS animated teams and harness review destinations in actual mirrored 1900 town");
 let faces=0;parent.traverse(o=>{if(o.isMesh){const geo=o.geometry;faces+=(geo.index?.count||geo.attributes.position.count)/3;}});
 console.log("PASS full scene selection",model.picks.children.length,"triangles",Math.round(faces));
 disposeObjects(parent.children);

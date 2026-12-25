@@ -13,6 +13,9 @@ import { makeMaterials, makeSignTexture, photoSurface } from "./textures.js";
 import { keepTexture } from "./dispose-town.js";
 import { mirrorPlat } from "./orient.js";
 import { drawFacadeSpec } from "./facade/assemble.js";
+import {routeForWagon,ovalPose} from "./equine-motion.js";
+import {movingLeather} from "./horse-rig.js";
+import {paintMat} from "./vehicles.js";
 import { addRolling, addStreetLamps, buildCarInto, carCount, horseMixFor, Kit, makeHorse, makeWagon, paletteFor, styleForSlot, wagonKindFor } from "./vehicles.js";
 import { addPeople } from "./people.js";
 
@@ -8379,7 +8382,12 @@ float sNoise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); f=f*f*(3.0-2.0*f);
   // preview/vehicles: fewer rigs as the cars take over (horseMixFor in vehicles.js).
   const mix = horseMixFor(groundYear);
   const keep = { wagon: new Set(mix.wagons), horse: new Set(mix.horses) };
-  const rigSpots = [];
+  const rigSpots = [], equineUpdates=[], activeRoads=new Set(), movingRoutes=[];
+  const reviewClear=(x,z)=>!colliders.some(c=>x>c.minX-1.4&&x<c.maxX+1.4&&z>c.minZ-1.4&&z<c.maxZ+1.4);
+  const addReview=(id,name,x,z,tx,tz)=>{
+    if(!Array.isArray(data.places)||data.places.some(p=>p.id===id)||!reviewClear(x,z))return;
+    data.places.push({id,name,x,z,look:[tx,tz]});
+  };
   for (const p of data.props) {
     if (!horseYears && ["horse", "wagon", "hitching", "trough"].includes(p.type)) continue;
     if (p.type in keep && !keep[p.type].has(slots[p.type])) {
@@ -8390,11 +8398,61 @@ float sNoise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); f=f*f*(3.0-2.0*f);
       lampSpots.push({ x: p.x, z: p.z, main: true, face: [0, -Math.sign(p.z) || 1] });
       continue;
     }
-    if (p.type in slots) {
-      rigSpots.push({ x: p.x, z: p.z });
-      propRoot.add(makeProp({ ...p, year: groundYear, slot: slots[p.type]++ }, mats));
+    if (!(p.type in slots)){propRoot.add(makeProp(p,mats));continue;}
+    const slot=slots[p.type]++,spec={...p,year:groundYear,slot};
+    if(p.type==="wagon"){
+      // One moving rig per broad road, with a finite turning radius.
+      const route=routeForWagon(data,p,activeRoads);
+      const node=makeProp(spec,mats),rig=node.children[0].userData.equineRig;
+      propRoot.add(node);
+      if(route){
+        activeRoads.add(route.street);movingRoutes.push(route);
+        const update=t=>{
+          const pose=ovalPose(route,t);
+          node.position.set(pose.x,.075,pose.z);node.rotation.y=pose.yaw;
+          rig.update(t,pose.distance,pose.speed,pose.curvature,pose.turnRadians);
+        };
+        update(0);equineUpdates.push(update);
+        // The first stop is ahead of the moving team, looking back along
+        // the street from the shoulder. It remains part of the walk view.
+        const pose=ovalPose(route,0),ahead=34,across=route.width/2-4,side=route.axis==="x"?Math.sign(pose.z-route.at):Math.sign(pose.x-route.at);
+        const x=route.axis==="x"?pose.x+Math.sin(pose.yaw)*ahead:route.at+side*across;
+        const z=route.axis==="x"?route.at+side*across:pose.z+Math.cos(pose.yaw)*ahead;
+        addReview("horse-traffic","Street life · moving horse team",x,z,pose.x+Math.sin(pose.yaw)*12,pose.z+Math.cos(pose.yaw)*12);
+      }else{
+        // A stationary rig stays at its historical prop location but faces
+        // along the nearest roadway rather than across pedestrians.
+        const nearest=data.streets.filter(s=>s.axis&&Math.abs((s.axis==="x"?p.z:p.x)-s.at)<s.width/2)
+          .sort((a,b)=>Math.abs((a.axis==="x"?p.z:p.x)-a.at)-Math.abs((b.axis==="x"?p.z:p.x)-b.at))[0];
+        if(nearest){node.rotation.y=nearest.axis==="x"?Math.PI/2:0;
+          const side=Math.sign((nearest.axis==="x"?p.z:p.x)-nearest.at)||1;
+          if(nearest.axis==="x")node.position.z=nearest.at+side*(nearest.width/2-10);
+          else node.position.x=nearest.at+side*(nearest.width/2-10);
+        }
+        node.position.y=.075;rigSpots.push({x:node.position.x,z:node.position.z});equineUpdates.push(t=>rig.update(t,0,0));
+        const h=rig.horses[0],target=new THREE.Vector3(h.root.position.x,0,h.root.position.z+2);node.localToWorld(target);propRoot.worldToLocal(target);
+        for(const offset of [-1,1]){
+          const x=target.x+Math.cos(node.rotation.y)*offset*8,z=target.z-Math.sin(node.rotation.y)*offset*8;
+          addReview("horse-harness","Street life · harness close-up",x,z,target.x,target.z);
+        }
+      }
+    }else{
+      const rail=data.props.filter(q=>q.type==="hitching"&&Math.hypot(q.x-p.x,q.z-p.z)<25)
+        .sort((a,b)=>Math.hypot(a.x-p.x,a.z-p.z)-Math.hypot(b.x-p.x,b.z-p.z))[0];
+      if(rail){const toward=Math.sign(rail.z-p.z)||1;spec.x=rail.x;spec.z=rail.z-toward*5.6;spec.rotation=toward>0?0:Math.PI;}
+      const node=makeProp(spec,mats),rig=node.children[0].userData.equineRig;
+      node.position.y=.075;propRoot.add(node);
+      rigSpots.push({x:spec.x,z:spec.z});
+      const horse=rig.horses[0],tie=rail?movingLeather(node,paintMat("#4b382a",.82,0),.028):null;
+      const update=t=>{rig.update(t,0,0);if(tie)tie.update(horse.anchor("bit",1,node),new THREE.Vector3(.3,3.12,5.6),.28);};
+      update(0);equineUpdates.push(update);
+      for(const side of [-1,1])addReview("horse-close","Street life · saddled horse",spec.x+side*7,spec.z+3,spec.x,spec.z+1.5);
     }
-    else propRoot.add(makeProp(p, mats));
+  }
+  // Do not reserve moving teams as parked cars. Their turning arc instead
+  // reserves the entire road span near its two end turns.
+  for(const r of movingRoutes){
+    for(const a of [r.from-12,r.from,r.from+12,r.to-12,r.to,r.to+12])for(const sd of [-1,1])rigSpots.push(r.axis==="x"?{x:a,z:r.at+sd*(r.width/2-13)}:{x:r.at+sd*(r.width/2-13),z:a});
   }
   scene.add(propRoot);
   addStreetLamps(scene, lampSpots, groundYear);
@@ -8788,7 +8846,13 @@ float pNoise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); f=f*f*(3.0-2.0*f);
 
   const updatePeople = addPeople(data, scene, groundYear, colliders, modernPaved, allTrees);
 
-  return { colliders, picks, materials: mats, update: updatePeople, changeGroups };
+  let equineStart=null;
+  const updateStreetLife=(elapsed,camera)=>{
+    if(updatePeople)updatePeople(elapsed,camera);
+    if(equineStart===null)equineStart=elapsed;
+    for(const update of equineUpdates)update(elapsed-equineStart);
+  };
+  return { colliders, picks, materials: mats, update: updateStreetLife, movingRoutes, changeGroups };
 }
 
 const streetLabelCache = new Map();
