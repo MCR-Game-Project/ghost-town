@@ -7,8 +7,8 @@ const v=(x,y,z)=>new THREE.Vector3(x,y,z);
 const geoCache=new Map(),matCache=new Map();
 function geometry(name){if(!geoCache.has(name))geoCache.set(name,P[name]("hi"));return geoCache.get(name);}
 function shaded(base){if(!matCache.has(base)){const m=base.clone();m.vertexColors=true;matCache.set(base,m);}return matCache.get(base);}
-export function makeSeatedPerson(parent,paint,{x=0,y=0,z=0,scale=.9,seed=0,hat=true,grips,foot=.90,coatColor,relaxed=false}={}){
- const root=new THREE.Group();root.name="seated-person";root.position.set(x,y,z);root.scale.setScalar(scale);parent.add(root);
+export function makeSeatedPerson(parent,paint,{x=0,y=0,z=0,scale=.9,seed=0,hat=true,grips,foot=.90,coatColor,relaxed=false,standing=false,workCap=false}={}){
+ const root=new THREE.Group();root.name=standing?"standing-crew":"seated-person";root.position.set(x,y,z);root.scale.setScalar(scale);parent.add(root);
  const skin=shaded(paint(["#b78d73","#c2a184","#936d55"][seed%3],.84,0)),coat=shaded(paint(coatColor||["#454036","#41423e","#4b4140"][seed%3],.88,0)),pants=shaded(paint("#393631",.93,0)),hair=shaded(paint("#352c23",.9,0)),white=shaded(paint("#d9cdb4",.85,0)),shoe=shaded(paint("#302922",.78,0)),hatMat=shaded(paint("#39312a",.88,0));
  function mesh(name,mat,host=root,px=0,py=0,pz=0){
   const m=new THREE.Mesh(geometry(name),mat);if(!m.geometry.getAttribute("color"))m.geometry.setAttribute("color",new THREE.Float32BufferAttribute(new Float32Array(m.geometry.attributes.position.count*3).fill(1),3));m.name=name;m.position.set(px,py,pz);m.castShadow=true;m.receiveShadow=true;host.add(m);return m;
@@ -25,7 +25,10 @@ export function makeSeatedPerson(parent,paint,{x=0,y=0,z=0,scale=.9,seed=0,hat=t
  const brows=mesh("makeBrowsGeo",hair,pivot),lids=mesh("makeEyelidsGeo",skin,pivot),mouth=mesh("makeMouthGeo",shaded(paint("#93665a",.89,0)),pivot);
  morph(eyes,"eye",1);morph(iris,"iris",3);morph(brows,"brow",1);morph(lids,"lid",1);morph(mouth,"mouth",2);
  if(seed%4===2&&hat)mesh("makeBeardGeo",hair,pivot);
- if(hat){
+ if(workCap){
+  const crown=mesh("makeHatCrownCylGeo",hatMat,pivot,0,.67,.015);crown.scale.set(.68,.16,.78);
+  const peak=new THREE.Mesh(new THREE.SphereGeometry(1,16,8),hatMat);peak.scale.set(.24,.025,.21);peak.position.set(0,.62,.19);pivot.add(peak);
+ }else if(hat){
   const brim=mesh("makeHatBrimCurvedGeo",hatMat,pivot,0,.64,0);brim.scale.set(.42,1,.47);
   const crown=mesh("makeFedoraCrownGeo",hatMat,pivot,0,.78,0);crown.scale.set(.85,.68,.85);
   const band=mesh("makeHatBandGeo",hair,pivot,0,.69,0);band.scale.set(.85,.65,.85);
@@ -33,9 +36,9 @@ export function makeSeatedPerson(parent,paint,{x=0,y=0,z=0,scale=.9,seed=0,hat=t
  function limb(name,mat,a,b,len){const m=mesh(name,mat);const d=b.clone().sub(a);m.position.copy(a);m.quaternion.setFromUnitVectors(down,d.clone().normalize());m.scale.y=d.length()/len;return m;}
  const arms=[];
  for(const sd of [-1,1]){
-  const hip=v(sd*.22,0,0),knee=v(sd*.23,-.10,.98),ankle=v(sd*.23,-foot,1.11);
+  const hip=v(sd*.22,0,0),knee=standing?v(sd*.24,-1.42,.08):v(sd*.23,-.10,.98),ankle=standing?v(sd*.27,-3.14,.02):v(sd*.23,-foot,1.11);
   limb("makeThighGeo",pants,hip,knee,1.36);limb("makeCalfGeo",pants,knee,ankle,1.34);
-  const boot=mesh("makeShoeGeo",shoe);boot.position.copy(ankle);
+  const boot=mesh("makeShoeGeo",shoe);boot.name="crew-boot";boot.position.copy(ankle);
   const shoulder=v(sd*.44,1.14,.02),elbow=v(sd*.44,.58,.43);
   const target=grips?.[sd<0?0:1]||[sd*.27,.88,1.02];
   const grip=v(...target);
@@ -43,8 +46,8 @@ export function makeSeatedPerson(parent,paint,{x=0,y=0,z=0,scale=.9,seed=0,hat=t
   const fore=limb("makeForearmGeo",coat,elbow,grip.clone().add(v(0,0,-.10)),.86);
   // Small curved palm and four knuckles wrap around the actual rein/wheel.
   const hand=new THREE.Group();hand.name=relaxed?"resting-hand":"gripping-hand";root.add(hand);hand.position.copy(grip);
-  const palm=new THREE.Mesh(new THREE.SphereGeometry(1,12,10),paint(["#b78d73","#c2a184","#936d55"][seed%3],.84,0));palm.scale.set(.092,.102,.105);hand.add(palm);
-  for(let i=0;i<4;i++){const f=new THREE.Mesh(new THREE.CapsuleGeometry(.022,.075,3,6),palm.material);f.rotation.z=relaxed?0:Math.PI/2;f.position.set(0,-.066,.062-i*.040);hand.add(f);}
+  const palm=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),paint(["#b78d73","#c2a184","#936d55"][seed%3],.84,0));palm.scale.set(.080,.098,.100);hand.add(palm);
+  for(let i=0;i<4;i++){const len=[.065,.083,.077,.056][i],f=new THREE.Mesh(new THREE.CapsuleGeometry(.021,len,4,8),palm.material);f.rotation.z=relaxed?-.10:Math.PI/2;f.position.set(0,-.065,.058-i*.038);hand.add(f);}
   const thumb=new THREE.Mesh(new THREE.CapsuleGeometry(.029,.067,3,8),palm.material);thumb.rotation.z=-.55*sd;thumb.position.set(sd*.075,.014,.04);hand.add(thumb);
   arms.push({side:sd,shoulder,elbow,grip,upper,fore,hand});
  }

@@ -129,7 +129,14 @@ export function makeEquine(Kit,paintMat,{coat="#65452f",heavy=false,mode="team",
   let lower=makeSegment(Kit,root,"horse-forearm-or-gaskin",hide,[[.035,.17,.18],[-.30,.16,.16],[-.72,.12,.13],[-1.12,.12,.13]]);
   const sock=(seed%3===1&&i===2)||(seed%5===3&&i===1);
   const lowerCoat=sock?paintMat("#bdb4a1",.91,0):point;
-  let cannon=makeSegment(Kit,root,"horse-cannon",lowerCoat,[[.025,.13,.13],[-.24,.105,.11],[-.70,.105,.11],[-1.19,.13,.14]]);
+  const cannon=makePart(Kit,root,"horse-cannon",k=>{
+   const base=new THREE.Color(coat),tip=new THREE.Color(sock?"#d2c6b2":"#2b211b");
+   const mat=hide.clone();mat.color.set(0xffffff);
+   equineLoft(k,mat,[[0,.025,0,.13,.13],[0,-.24,0,.105,.11],[0,-.45,0,.106,.11],[0,-.70,0,.105,.11],[0,-1.19,0,.13,.14]],24,(r,a,shade)=>{
+    const boundary=[0,.20,.53,.91,1][r]+.11*Math.sin(a*3+seed)*Math.sin(Math.PI*r/4);
+    const c=base.clone().lerp(tip,clamp(boundary,0,1)).multiplyScalar(shade);return [c.r,c.g,c.b];
+   });
+  });
   const hoof=makePart(Kit,root,"horse-hoof",k=>{
    // Rounded fetlock covers the articulated end of the cannon bone.
    k.sphere(lowerCoat,.147,0,.32,-.025,1,1.13,1,16);
@@ -158,7 +165,7 @@ export function makeEquine(Kit,paintMat,{coat="#65452f",heavy=false,mode="team",
    head.rotation.x=-neck.rotation.x*.65+.025*Math.sin(t*.9+seed);
    head.rotation.y=.025*Math.sin(t*.47+seed);
    tail.rotation.z=.10*Math.sin(t*1.55+seed)+moving*.08*Math.sin(step-.7);tail.rotation.x=.055*Math.sin(t*.94+seed);
-   ears.forEach((e,i)=>{e.rotation.y=.14*Math.sin(t*.9+seed+i*1.5);e.rotation.x=.07*Math.sin(t*1.8+seed+i);});
+   ears.forEach((e,i)=>{e.rotation.y=.14*Math.sin(t*.9+seed+i*1.5)+.19*Math.pow(Math.max(0,Math.sin(t*.37+seed+i*2.1)),5);e.rotation.x=.07*Math.sin(t*1.8+seed+i);});
    legs.forEach((l,i)=>{
     const gait=hoofMotion(distance,speed,i,s,seed);
     const x=l.x,z=l.z,hoofZ=z+gait.z/s,hoofY=gait.lift/s;

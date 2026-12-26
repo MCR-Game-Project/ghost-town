@@ -27,11 +27,12 @@ export function createRailPlume(parent,outlet,{smoke=true,seed=0}={}){
   root.visible=!far;if(far)return;
   for(let i=0;i<count;i++){
    const p=particles[i],age=((t+(i/count)*lifetime)%lifetime+lifetime)%lifetime,u=age/lifetime,phase=i*3.19+seed;
+   const travel=motion?.distanceAt?motion.distanceAt(t)-motion.distanceAt(t-age):age*(motion?.speed||0);
    const width=smoke?.85+age*1.30:.65+age*.95;
    p.scale.set(width,width*(smoke?1.18:.80),1);
-   p.position.set(-age*(motion?.speed||0)*(motion?.direction[0]||0)+age*(smoke?.69:1.22)+Math.sin(age*1.6+phase)*age*.25,
+   p.position.set(-travel*(motion?.direction[0]||0)+age*(smoke?.69:1.22)+Math.sin(age*1.6+phase)*age*.25,
     smoke?age*2.42+.9*Math.sin(age*.7+phase)*u:age*.44,
-    -age*(motion?.speed||0)*(motion?.direction[1]||0)-age*.38+Math.cos(age*1.1+phase)*u*2.1);
+    -travel*(motion?.direction[1]||0)-age*.38+Math.cos(age*1.1+phase)*u*2.1);
    p.material.opacity=(smoke?.28:.38)*Math.min(1,u*15)*Math.pow(1-u,1.3);
    p.material.rotation=phase+age*.12;
   }
