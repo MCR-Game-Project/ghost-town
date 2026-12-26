@@ -689,16 +689,24 @@ function steering(k, x, y, z, r, rimMat) {
 }
 
 function headlamp(k, x, y, z, r, shell, len = 0.5) {
-  k.cyl(shell, r, r * 0.85, len, x, y, z, "z", 12);
+  k.cyl(shell, r, r * 0.85, len, x, y, z, "z", 24);
   const faceZ=z+len/2+.02;
-  k.ring(shell,r*.92,.032,x,y,faceZ,"z",24);
-  k.sphere(F.lens(),r*.86,x,y,faceZ,1,1,.15,20);
+  k.ring(shell,r*.94,.027,x,y,faceZ,"z",36);
+  k.cyl(F.nickel(),r*.88,r*.88,.028,x,y,faceZ-.026,"z",28);
+  k.sphere(F.lens(),r*.86,x,y,faceZ,1,1,.11,28);
+  k.ring(F.nickel(),r*.82,.012,x,y,faceZ+.028,"z",36);
   const lensR=r*.80,flute=paintMat("#d1cbb9",.27,.25);
   for(let i=-3;i<=3;i++){const dx=i*lensR/4.4,dy=Math.sqrt(lensR*lensR-dx*dx);k.rod(flute,[x+dx,y-dy*.83,faceZ+.06],[x+dx,y+dy*.83,faceZ+.06],.009,5);}
 }
 
 function plate(k, z, y, faceSign) {
-  k.box(paintMat("#d9cf6a", 0.5, 0.1), 0, y, z + faceSign * 0.02, 1.0, 0.5, 0.04);
+  const front=z+faceSign*.027,plateMat=paintMat("#bfb57a",.57,.19),trim=paintMat("#504e37",.65,.35);
+  k.rbox(plateMat,0,y,front,1.0,.5,.044,.036);
+  for(const sd of [-1,1]){
+    k.box(trim,0,y+sd*.208,front+faceSign*.027,.86,.017,.012);
+    k.box(trim,sd*.453,y,front+faceSign*.027,.015,.37,.012);
+    for(const sy of [-1,1])k.cyl(F.nickel(),.025,.025,.026,sd*.375,y+sy*.157,front+faceSign*.035,"z",9);
+  }
 }
 
 // Brass-era runabout (about 1905-1910, Olds/Ford N type) or five-seat touring car
@@ -2018,6 +2026,17 @@ function steamCab(k, zFront, zBack, floorY, roofY, mat, W = 9.4) {
   const skin=rmat("#b48c72",.86,0),coat=rmat("#38404a",.9,0),cap=rmat("#34312e",.9,0),shirt=rmat("#c2b7a5",.9,0);
   for(const sd of [-1,1]){
     const xx=sd*(W/2-.9),zz=zc+len*.12,hs=Math.min(.92,(roofY-floorY-.45)/6.05);
+    if(k.railRig){
+      const crew=makeSeatedPerson(k.railRig.parent,paintMat,{x:xx,y:floorY+3.4*hs,z:zz,scale:hs,seed:sd+14,hat:false,workCap:true,standing:true,coatColor:"#38404a",grips:[[-.36,.62,.72],[.36,.62,.72]]});
+      k.railRig.crew.push(crew);
+      // Handles and brass valve at the cab's operating position.
+      for(const side of [-1,1]){
+        const gx=xx+side*.36*hs,gy=floorY+4.02*hs,gz=zz+.72*hs;
+        k.rod(ironForCab(),[gx,gy-.75,gz+.24],[gx,gy,gz],.045,8);
+        k.cyl(ironForCab(),.075,.075,.24,gx,gy,gz,"x",12);
+      }
+      continue;
+    }
     for(const [fn,material,offset] of [[makeTorsoMenGeo,coat,0],[makeShirtFrontGeo,shirt,0],[makeNeckGeo,skin,0],[makeHeadGeo,skin,4.95],[makeHairBaseGeo,cap,4.95]]){
       const g=fn("hi");g.scale(hs,hs,hs);g.translate(xx,floorY+offset*hs,zz);k.put(material,g);
     }
@@ -2051,6 +2070,8 @@ function steamLoco(k, kind) {
     for (const sd of [-1, 1]) {
       const x = sd * RX;
       const y = RT + spec.dr;
+      const phase=sd===-1?Math.PI/2:0;
+      k.within(new THREE.Matrix4().makeTranslation(0,y,z).multiply(new THREE.Matrix4().makeRotationX(phase)).multiply(new THREE.Matrix4().makeTranslation(0,-y,-z)),()=>{
       // Open spoked driver: a real annular tire and radial spokes, not a disk.
       const r=spec.dr;
       const tire=new THREE.LatheGeometry([[r-.29,-.22],[r+.09,-.22],[r+.09,-.16],[r-.015,-.12],[r,.20],[r-.06,.22],[r-.29,.22],[r-.29,-.22]].map(([a,b])=>new THREE.Vector2(a,b)),36);
@@ -2064,6 +2085,7 @@ function steamLoco(k, kind) {
       k.cyl(iron, 0.18, 0.18, 0.9, x + sd * 0.35, y + 0.7, z, "x", 6);
       k.cyl(iron,.26,.26,.20,sd*(RX+.68),y+.7,z,"x",12);
       k.cyl(rmat("#99978f",.37,.65),.15,.15,.24,sd*(RX+.68),y+.7,z,"x",10);
+      });
     }
   });
   if (spec.trail != null) railWheelset(k,spec.trail,1.8);
@@ -2071,7 +2093,7 @@ function steamLoco(k, kind) {
   const zCyl = spec.lead[0] - 2.6;
   for (const sd of [-1, 1]) {
     const x = sd * (RX + 0.65);
-    const y = RT + spec.dr + 0.7;
+    const y = RT + spec.dr + (sd===-1?0:.7);
     const d0 = Math.max(...spec.drivers);
     const d1 = Math.min(...spec.drivers);
     const rodMat=rmat("#8f9396", .35, .85),crank=spec.drivers[spec.drivers.length > 2 ? 1 : 0];
@@ -2081,7 +2103,7 @@ function steamLoco(k, kind) {
      for(const m of [side,mainRod]){m.castShadow=true;m.receiveShadow=true;k.railRig.parent.add(m);}
      side.name="steam-coupling-rod";mainRod.name="steam-main-rod";
      k.railRig.rods.push(distance=>{
-      const a=distance/spec.dr,cy=RT+spec.dr+.7*Math.cos(a),cz=.7*Math.sin(a);
+      const a=distance/spec.dr+(sd===-1?Math.PI/2:0),cy=RT+spec.dr+.7*Math.cos(a),cz=.7*Math.sin(a);
       side.position.set(x,cy,(d0+d1)/2+cz);
       const a0=new THREE.Vector3(x+sd*.12,RT+3,zCyl-2+cz),b=new THREE.Vector3(x+sd*.12,cy,crank+cz);
       const d=b.clone().sub(a0);mainRod.position.copy(a0).addScaledVector(d,.5);mainRod.scale.y=d.length();mainRod.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());
@@ -2563,7 +2585,7 @@ export function addRolling(scene, data, year, addReview=()=>{}) {
    for(const w of rig.wheels)w.pivot.rotation.x=motion.distance/w.r;
    for(const rod of rig.rods)rod(motion.distance);
    for(const c of rig.crew)c.update(t,motion.speed);
-   for(const p of plumes)p.update(t,camera,{direction,speed:motion.speed});
+   for(const p of plumes)p.update(t,camera,{direction,speed:motion.speed,distanceAt:control.distanceAt});
   };
   update.control=control;
   root.userData.railRig={plumes,update,control,passenger,wheels:rig.wheels,rods:rig.rods,crew:rig.crew};update(0);
