@@ -50,7 +50,7 @@ export function disposeObjects(objects) {
       if (node.geometry) node.geometry.dispose();
       if (node.isInstancedMesh) node.dispose();
       const list = node.material ? (Array.isArray(node.material) ? node.material : [node.material]) : [];
-      for (const mat of list) {
+      for (const mat of new Set([...list,node.customDepthMaterial,node.customDistanceMaterial].filter(Boolean))) {
         for (const key of TEXTURE_KEYS) {
           if (mat[key]) freeTexture(mat[key]);
         }

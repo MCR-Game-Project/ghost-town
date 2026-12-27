@@ -65,6 +65,7 @@
         <button id="dial-later" type="button" aria-label="Later year" disabled>+</button>
       </div>
 
+      <button id="restore-controls" type="button" hidden>Show controls</button>
       <button id="menu-btn" type="button" aria-expanded="false" aria-controls="drawer">Menu</button>
 
       <div id="drawer">
@@ -82,6 +83,8 @@
           </select>
         </label>
         <label>Lighting<select id="daylight"><option value="morning">Morning</option><option value="noon">Midday</option><option value="afternoon" selected>Late afternoon</option><option value="overcast">Overcast</option></select></label>
+        <label>Weather<select id="weather" title="Illustrative weather, not historical records"><option value="dry" selected>Dry</option><option value="damp">After rain</option><option value="rain">Light rain</option></select></label>
+        <button id="immersive" type="button" aria-pressed="false">Immersive view</button>
         <button id="mode" type="button">See the whole town</button>
         <button id="rail-depart" type="button" hidden>Depart train</button>
         <a id="drawer-share" class="button-link" href="contribute.html" target="_blank" rel="noopener">Share a photo</a>

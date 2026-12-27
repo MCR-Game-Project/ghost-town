@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import {townWeather} from "./weather.js";
+const enhancedDetail={value:1};
 import {keepTexture} from "./dispose-town.js";
 
 let foliageTexture;
@@ -29,9 +31,34 @@ function leafMap() {
 export function addNaturalTrees(trees,scene,trunkMaterial,pioneer,colliders){
   if(!trees.length)return;
   const mat=new THREE.MeshStandardMaterial({map:leafMap(),color:0xffffff,roughness:.88,metalness:0,alphaTest:.43,side:THREE.DoubleSide});
+  // Move only leaf sprays, not heavy trunk or branches. Apply identical
+  // displacement to the depth/shadow pass to avoid floating shadows.
+  const leafWind=shader=>{
+   shader.uniforms.uLeafTime=townWeather.time;shader.uniforms.uLeafWind=townWeather.wind;shader.uniforms.uLeafDetail=enhancedDetail;
+   shader.vertexShader=shader.vertexShader.replace("#include <common>",`#include <common>
+uniform float uLeafTime,uLeafWind,uLeafDetail;
+`).replace("#include <begin_vertex>",`#include <begin_vertex>
+#ifdef USE_INSTANCING
+ vec3 leafOrigin=instanceMatrix[3].xyz;
+ float gust=sin(uLeafTime*1.3+leafOrigin.x*.061+leafOrigin.z*.039);
+ float flutter=sin(uLeafTime*3.7+leafOrigin.x*.23+leafOrigin.z*.17);
+ transformed.x+=(gust*.020+flutter*.009)*uLeafWind*uLeafDetail;
+ transformed.y+=sin(uLeafTime*1.8+leafOrigin.z*.19)*.016*uLeafWind*uLeafDetail;
+ transformed.z+=sin(uLeafTime*2.5+leafOrigin.x*.11)*position.y*.035*uLeafWind*uLeafDetail;
+#endif
+`);
+  };
+  mat.onBeforeCompile=shader=>{
+   leafWind(shader);
+   shader.fragmentShader=shader.fragmentShader.replace("#include <opaque_fragment>",`float leafBack=clamp(1.-abs(dot(normalize(normal),normalize(vViewPosition))),0.,1.);outgoingLight+=diffuseColor.rgb*vec3(.15,.21,.075)*(.30+leafBack*.7); #include <opaque_fragment>`.replace(" #include","\n#include"));
+  };
+  mat.customProgramCacheKey=()=>"town-leaf-thin-surface-wind-50";
   const close=trees.filter(t=>Math.abs(t.x)<1300&&Math.abs(t.z)<1200);
   const distant=trees.filter(t=>!close.includes(t));
   const cardMesh=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),mat,close.length*(pioneer?24:65)+distant.length*19);
+  const leafDepth=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,map:mat.map,alphaTest:mat.alphaTest,side:THREE.DoubleSide});
+  leafDepth.onBeforeCompile=leafWind;leafDepth.customProgramCacheKey=()=>"town-leaf-depth-wind-50";
+  cardMesh.customDepthMaterial=leafDepth;
   const trunkMesh=new THREE.InstancedMesh(new THREE.CylinderGeometry(.32,.62,1,11),trunkMaterial,trees.length);
   const branchMesh=new THREE.InstancedMesh(new THREE.CylinderGeometry(.09,.30,1,7),trunkMaterial,trees.length*(pioneer?3:5));
   const dummy=new THREE.Object3D(), up=new THREE.Vector3(0,1,0), color=new THREE.Color(), dir=new THREE.Vector3();
