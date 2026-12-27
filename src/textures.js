@@ -1,4 +1,5 @@
-import {architecturalRelief} from "./surface-relief.js";
+import {installSurfaceRealism,registerReliefMap} from "./material-realism.js";
+import {architecturalRelief,neutralizeAlbedo} from "./surface-relief.js";
 import * as THREE from "three";
 import { keepTexture } from "./dispose-town.js";
 
@@ -71,12 +72,16 @@ function photoTile(image, x, y, kind, cols=2, rows=2) {
     const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=12;keepTexture(map);return {map};
   }
   const pixels = ctx.getImageData(0,0,size,size);
+  if(["brick","wood","stone","metal"].includes(kind)){pixels.data.set(neutralizeAlbedo(pixels.data,size,size,kind));ctx.putImageData(pixels,0,0);}
   const {height,rough}=architecturalRelief(pixels.data,size,size,kind);
   const map = new THREE.CanvasTexture(c);
   map.colorSpace=THREE.SRGBColorSpace;
   map.wrapS=map.wrapT=THREE.RepeatWrapping;
   map.anisotropy=16;
   const result={map,normalMap:normalsFromHeight(height,size,size,kind==="brick"?4.6:kind==="wood"?3.6:kind==="stone"?3.4:2.7),roughnessMap:roughnessFrom(rough,size,size)};
+  if(kind==="brick"||kind==="stone"){
+    const relief=roughnessFrom(height,size,size);registerReliefMap(map,relief);keepTexture(relief);
+  }
   for(const texture of Object.values(result))keepTexture(texture);
   return result;
 }
@@ -1008,7 +1013,7 @@ export function makeMaterials(year=1900) {
     return mat;
   };
 
-  return {
+  const materials = {
     brick: {
       red: brick(photoSurface("brick") ? "#ffe9db" : "#9a4034"),
       dark: brick(photoSurface("brick") ? "#c9b4ae" : "#7d332c"),
@@ -1295,6 +1300,19 @@ export function makeMaterials(year=1900) {
     }),
     whitewash: std({ color: "#f7f4ee", roughness: 0.8, uvFeet: { u: 4, v: 4 } }),
   };
+  // Apply the same material treatment to any data-driven building or era.
+  const apply=(group,kind)=>{if(group?.isMaterial)installSurfaceRealism(group,kind);else for(const mat of Object.values(group||{}))if(mat?.isMaterial)installSurfaceRealism(mat,kind);};
+  for(const key of ["brick"])apply(materials[key],"masonry");
+  for(const key of ["siding","siding1880","siding1910","siding1950","boardBatten","plank","shutter1880","shutter"])apply(materials[key],"timber");
+  apply(materials.trunk,"bark");
+  for(const k of ["awning","canvasNatural","canvasOlive","canvasOxide"])apply(materials[k],"fabric");
+  for(const key of ["roof","roofDark","roofSlate","roofTan"])apply(materials[key],"roof");
+  for(const key of ["concreteBase","stone","rusticStone","rusticStoneDark","trimStone","trimBrick","voussoir"])apply(materials[key],"stone");
+  for(const key of ["trim","trimCream","trimBrown","trimWhite","whitewash"])apply(materials[key],"paint");
+  for(const key of ["tin","metal","trimIron","trimDark","doorBrass"])apply(materials[key],"metal");
+  return materials;
+
+
 }
 
 export function makeSignTexture(title, subtitle, style = "board") {

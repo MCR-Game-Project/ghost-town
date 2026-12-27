@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // Procedural sculpted geometry builders for period pedestrians (no photo textures).
 // Every geometry preserves smooth vertex normals across curved surfaces and carries
@@ -153,6 +153,22 @@ export function buildLoft(rings, radialSegs = 24, options = {}) {
   return parts.length === 1 ? wallGeo : mergeParts(parts);
 }
 
+// Subtle anatomical pigment variation; all RGB multipliers apply to the
+// actor's own skin tone, so faces stay varied without painting on features.
+export function facialPigment(vx,vy,vz){
+ const g=(x,y,sx,sy)=>Math.exp(-((x/sx)**2+(y/sy)**2));
+ const front=smoothstep(.12,.72,vz);
+ const cheek=g(Math.abs(vx)-.46,vy+.075,.29,.23)*front;
+ const nose=g(vx,vy+.18,.19,.21)*front;
+ const lowerEye=g(Math.abs(vx)-.36,vy+.075,.20,.10)*front;
+ const temple=g(Math.abs(vx)-.70,vy-.28,.23,.33)*front;
+ const lip=g(vx,vy+.35,.28,.10)*front;
+ const mottling=(Math.sin(vx*17+vy*9)*Math.cos(vy*21+vz*13)*.008)*front;
+ return [1+.035*cheek+.022*nose+.028*lip-.025*temple+mottling,
+         1-.036*cheek-.027*nose-.037*lip-.025*lowerEye-.018*temple+mottling,
+         1-.045*cheek-.035*nose-.045*lip-.012*lowerEye-.008*temple+mottling];
+}
+
 // Sculpted head centered on headPivot (base of skull at y = 0, crown at y = 0.76).
 // Includes brow ridge, recessed eye sockets, defined nose bridge/tip + under-nose shadow,
 // cheekbone fullness, jaw/chin taper, lip contour, ears, and soft facial AO.
@@ -190,9 +206,10 @@ export function makeHeadGeo(lod = "hi") {
     z+=.004*lipRidge;
     const shade=1-.12*socket-.10*neckShade-.25*nostril-.18*mouth-.06*smile-.043*underEye;
     pos.setXYZ(i,x,y,z);
-    colors[i*3]=Math.min(1.035,shade*(1+.068*cheek+.035*lip+.018*noseTip));
-    colors[i*3+1]=shade*(1-.028*cheek-.035*lip-.012*noseTip);
-    colors[i*3+2]=shade*(1-.051*cheek-.040*lip-.026*noseTip);
+    const pigment=facialPigment(vx,vy,vz);
+    colors[i*3]=Math.min(1.055,shade*(1+.048*cheek+.020*lip+.012*noseTip)*pigment[0]);
+    colors[i*3+1]=shade*(1-.022*cheek-.022*lip-.008*noseTip)*pigment[1];
+    colors[i*3+2]=shade*(1-.036*cheek-.028*lip-.020*noseTip)*pigment[2];
   }
   geo.setAttribute("color",new THREE.BufferAttribute(colors,3));geo.computeVertexNormals();
   // Ears are attached to the head with shallow helix/concha relief, not a
@@ -223,7 +240,7 @@ export function makeEyeWhitesGeo(lod="hi"){
  const parts=[];
  for(const side of [-1,1]){
   const eye=new THREE.SphereGeometry(1,segs(lod,24,8),segs(lod,16,6));
-  eye.scale(.048,.020,.015);eye.rotateY(side*.14);eye.translate(side*.103,.401,.286);ensureVertexColors(eye,.95,.92,.89);parts.push(eye);
+  eye.scale(.048,.020,.015);eye.rotateY(side*.14);eye.translate(side*.103,.401,.286);ensureVertexColors(eye,.88,.85,.82);parts.push(eye);
  }
  return mergeParts(parts);
 }
@@ -244,7 +261,15 @@ export function makeEyelidsGeo(){
 export function makeIrisesGeo(lod="hi"){
  const parts=[];
  for(const side of [-1,1]){
-  const iris=new THREE.SphereGeometry(1,segs(lod,16,7),segs(lod,12,5));iris.scale(.0165,.017,.006);iris.translate(side*.103,.402,.301);ensureVertexColors(iris,.80,.82,.80);parts.push(iris);
+  const iris=new THREE.SphereGeometry(1,segs(lod,16,7),segs(lod,12,5));iris.scale(.0165,.017,.006);iris.translate(side*.103,.402,.301);ensureVertexColors(iris,.80,.82,.80);
+  const ip=iris.getAttribute("position"),ic=iris.getAttribute("color");
+  for(let i=0;i<ip.count;i++){
+    const dx=(ip.getX(i)-side*.103)/.0165,dy=(ip.getY(i)-.402)/.017;
+    const ring=smoothstep(.68,1,Math.hypot(dx,dy)),angle=Math.atan2(dy,dx);
+    const shade=.89-ring*.29+Math.sin(angle*17)*.045;
+    ic.setXYZ(i,shade,shade*.98,shade*.96);
+  }
+  parts.push(iris);
   const pupil=new THREE.SphereGeometry(1,12,8);pupil.scale(.0075,.008,.004);pupil.translate(side*.103,.402,.307);ensureVertexColors(pupil,.22,.22,.22);parts.push(pupil);
  }
  return mergeParts(parts);
