@@ -119,3 +119,12 @@ export function handGesture(t,seed,side,{walking=false,chat=false,carry=false}={
  const grip=carry?.84:chat?.20+.43*ease:walking?.42+.17*ease:.32+.23*ease;
  return {curl:grip,wristPitch:carry?-.06:chat?-.19+.22*Math.sin(phase*1.3):-.065+.06*Math.sin(phase),wristYaw:side*(chat?.14+.12*Math.cos(phase):.10+.03*Math.cos(phase))};
 }
+
+// Small, independent posture/breathing cycles. The head counterbalances
+// the torso while feet remain grounded by the existing stride solver.
+export function upperBodyMotion(t,seed,{walking=false,chat=false}={}){
+ const shift=Math.sin(t*.52+seed*.73),breath=Math.sin(t*1.56+seed*.39);
+ const pace=walking?.32:1;
+ const roll=.024*pace*shift+(chat?.010*Math.sin(t*1.4+seed):0);
+ return {roll,pitch:.009*pace*breath,yaw:.013*pace*Math.sin(t*.63+seed),headRoll:-roll*.72,breath:.010*breath};
+}

@@ -4,14 +4,15 @@ const TAU=Math.PI*2;
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 // Sculpted smooth elliptical sections along center line. More rings at
 // shoulder, knee, jaw and muzzle; capped end rings for realistic silhouettes.
-export function equineLoft(k,mat,rings,segments=24,colorAt=null){
+export function equineLoft(k,mat,rings,segments=24,colorAt=null,sculptAt=null){
  const pts=[],inds=[],colors=[];
  for(let i=0;i<rings.length;i++){
   const [x,y,z,rx,ry]=rings[i],p=rings[Math.max(0,i-1)],n=rings[Math.min(rings.length-1,i+1)];
   const dy=n[1]-p[1],dz=n[2]-p[2],l=Math.hypot(dy,dz)||1;
   for(let j=0;j<segments;j++){
    const a=j*TAU/segments,c=Math.cos(a),s=Math.sin(a);
-   pts.push(x+c*rx,y+s*ry*dz/l,z-s*ry*dy/l);
+   const pt=[x+c*rx,y+s*ry*dz/l,z-s*ry*dy/l];
+   pts.push(...(sculptAt?sculptAt(pt,i,a):pt));
    const shade=.89+.095*s+.015*Math.sin(j*3+i*2)+.009*Math.sin(j*11.2+i*17.4);
    colors.push(...(colorAt?colorAt(i,a,shade):[shade,shade,shade]));
   }
@@ -37,12 +38,24 @@ export function makeEquine(Kit,paintMat,{coat="#65452f",heavy=false,mode="team",
  const leather=paintMat("#292019",.77,.04),edge=paintMat("#514031",.77,0),iron=paintMat("#58534a",.45,.58),brass=paintMat("#b29458",.47,.6),hoofMat=paintMat("#39352e",.8,0),eye=paintMat("#201913",.23,.05),nostril=paintMat("#312620",.95,0);
  root.scale.setScalar(s);
  const body=makePart(Kit,root,"horse-barrel",k=>{
-  equineLoft(k,hide,[[0,3.91,-2.43,.03,.04],[0,3.86,-2.20,.52*bw,.67],[0,3.87,-1.78,.78*bw,.95],[0,3.75,-1.16,.89*bw,1.03],[0,3.68,-.36,.88*bw,1.03],[0,3.72,.45,.83*bw,1.00],[0,3.90,1.21,.72*bw,1.04],[0,3.94,1.75,.57*bw,.79],[0,3.83,2.16,.30,.44],[0,3.70,2.30,.025,.04]],32);
-  for(const sd of [-1,1]){
-   // Sculpted haunch/shoulder blending into barrel, not detached spheres.
-   k.sphere(hide,.58,sd*.42*bw,3.52,-1.56,.81,1.32,1.17,20);
-   k.sphere(hide,.47,sd*.40*bw,3.58,1.28,.71,1.40,1.05,20);
-  }
+  // A continuous sculpted torso: the croup, gaskin roots, shoulder blade,
+  // withers and rib cage share a single skin instead of intersecting spheres.
+  const rings=[[0,3.91,-2.43,.035,.05],[0,3.91,-2.30,.34*bw,.48],[0,3.88,-2.10,.61*bw,.82],[0,3.80,-1.79,.78*bw,.98],[0,3.71,-1.43,.84*bw,1.04],[0,3.70,-1.03,.88*bw,1.04],[0,3.68,-.36,.88*bw,1.03],[0,3.72,.45,.83*bw,1.00],[0,3.79,.90,.80*bw,1.05],[0,3.88,1.25,.74*bw,1.07],[0,3.94,1.58,.66*bw,.91],[0,3.94,1.84,.51*bw,.72],[0,3.83,2.16,.30*bw,.44],[0,3.70,2.30,.025,.04]];
+  const g=(v,w)=>Math.exp(-((v/w)**2));
+  equineLoft(k,hide,rings,48,(i,a,base)=>{
+   const z=rings[i][2],side=Math.abs(Math.cos(a)),height=Math.sin(a);
+   const shoulder=g(z-1.12,.58)*g(height+.26,.56)*side;
+   const flank=g(z+.86,.40)*g(height+.22,.48)*side;
+   const topline=Math.max(0,height)**2;
+   const tone=base+.035*shoulder-.065*flank-.024*topline+.012*Math.sin(a*14+z*5);
+   return [tone,tone*(1-.012*flank),tone*(1-.027*flank)];
+  },(pt,i,a)=>{
+   const z=rings[i][2],side=Math.abs(Math.cos(a)),h=Math.sin(a);
+   const muscle=.080*g(z+1.54,.60)*g(h+.35,.55)+.075*g(z-1.24,.50)*g(h+.28,.60)-.050*g(z+.75,.37)*g(h+.13,.52);
+   pt[0]+=Math.sign(pt[0])*bw*side*muscle;
+   pt[1]+=.095*g(z-1.12,.59)*Math.max(0,h)**4;
+   return pt;
+  });
   if(mode==="saddle"){
    k.rbox(leather,0,4.70,-.02,1.42,.22,1.76,.10);k.rbox(edge,0,4.91,-.63,1.2,.32,.30,.10);k.rbox(leather,0,4.92,.65,.55,.32,.24,.07);
    for(const sd of [-1,1]){k.rbox(leather,sd*.73,4.04,.10,.09,1.1,.86,.04);tube(k,leather,[[sd*.74,4.63,.16],[sd*.83,3.85,.17],[sd*.83,3.27,.12]],.035);k.ring(iron,.16,.035,sd*.84,3.25,.13,"x",14);}
@@ -94,8 +107,8 @@ export function makeEquine(Kit,paintMat,{coat="#65452f",heavy=false,mode="team",
    tube(k,mane,[[x,.19,-.13],[x*.83,.09,.09],[x*.62,-.025,.24],[x*.46,-.14,.30]],.025,9);
   }
   for(const sd of [-1,1]){
-   k.sphere(nostril,.073,sd*.195,-.96,1.15,.40,1,1.25,12);k.sphere(eye,.075,sd*.278,-.24,.24,.45,.86,1.1,16);
-   k.sphere(paintMat("#9b8a73",.22,0),.015,sd*.310,-.221,.253,.55,.74,1,8);
+   // Sculpted lower lid and soft muzzle rim; movable eyes are attached below.
+   tube(k,shade,[[sd*.289,-.268,.178],[sd*.307,-.292,.24],[sd*.286,-.265,.31]],.014,12);
    tube(k,shade,[[sd*.28,-.17,.16],[sd*.31,-.17,.25],[sd*.285,-.22,.32]],.025,10);
    tube(k,shade,[[sd*.19,-1.06,1.13],[sd*.18,-1.13,.91],[sd*.18,-1.08,.78]],.016,10);
    // Cheekpiece, noseband, browband, bit ring. Blinders only driving.
@@ -111,6 +124,17 @@ export function makeEquine(Kit,paintMat,{coat="#65452f",heavy=false,mode="team",
   }
  });
  head.position.set(0,1.92,1.30);
+ const eyes=[],nostrils=[];
+ for(const sd of [-1,1]){
+  const ocular=makePart(Kit,head,"horse-eye",k=>{
+   k.sphere(eye,.075,0,0,0,.45,.68,1.02,20);
+   k.sphere(paintMat("#a39986",.22,0),.011,sd*.032,.016,.014,.45,.72,1,8);
+  });ocular.position.set(sd*.278,-.24,.24);eyes.push(ocular);
+  const nose=makePart(Kit,head,"horse-nostril",k=>{
+   k.sphere(nostril,.073,0,0,0,.40,.80,1.15,16);
+  });nose.position.set(sd*.195,-.96,1.15);nostrils.push(nose);
+ }
+
  const ears=[];
  for(const sd of [-1,1]){
   const ear=makePart(Kit,head,"ear",k=>{
@@ -125,7 +149,7 @@ export function makeEquine(Kit,paintMat,{coat="#65452f",heavy=false,mode="team",
  const legs=[];
  for(let i=0;i<4;i++){
   const front=i<2,side=i%2?1:-1,x=side*(front?.43:.46)*bw,z=front?1.34:-1.44;
-  let upper=makeSegment(Kit,root,"horse-upper-leg",hide,[[.06,.25,.27],[-.25,.27,.26],[-.67,.21,.20],[-1.0,.15,.16]]);
+  let upper=makeSegment(Kit,root,"horse-upper-leg",hide,front?[[.12,.23,.26],[-.12,.28,.30],[-.38,.25,.24],[-.70,.18,.18],[-1.025,.16,.17]]:[[.15,.29,.33],[-.15,.32,.36],[-.40,.28,.31],[-.70,.21,.23],[-1.025,.17,.18]]);
   let lower=makeSegment(Kit,root,"horse-forearm-or-gaskin",hide,[[.035,.17,.18],[-.30,.16,.16],[-.72,.12,.13],[-1.12,.12,.13]]);
   const sock=(seed%3===1&&i===2)||(seed%5===3&&i===1);
   const lowerCoat=sock?paintMat("#bdb4a1",.91,0):point;
@@ -150,7 +174,7 @@ export function makeEquine(Kit,paintMat,{coat="#65452f",heavy=false,mode="team",
   });
   legs.push({front,x,z,upper,lower,cannon,hoof});
  }
- const rig={root,body,neck,head,tail,ears,legs,scale:s,mode,
+ const rig={root,body,neck,head,tail,ears,eyes,nostrils,legs,scale:s,mode,
   anchor(type,side=1,relative=root){
    if(type==="bit")return toRoot(head,[side*.25,-.87,.96],relative);
    if(type==="trace")return toRoot(neck,mode==="team"?[side*.73*bw,.08,.51]:[side*.78,.04,.25],relative);
@@ -160,23 +184,31 @@ export function makeEquine(Kit,paintMat,{coat="#65452f",heavy=false,mode="team",
   update(t,distance=0,speed=0){
    const moving=clamp(speed/.9,0,1),step=distance/(5.1*s)*TAU;
    const bob=moving*.045*Math.cos(2*step+seed)+.009*Math.sin(t*1.5+seed);
-   body.position.y=bob;body.scale.x=1+.006*Math.sin(t*1.9+seed);body.rotation.x=moving*.013*Math.sin(step);
+   const idle=1-moving,weight=Math.sin(t*.39+seed*1.73);
+   body.position.set(idle*.045*weight,bob,0);
+   body.scale.x=1+.008*Math.sin(t*1.9+seed);
+   body.rotation.set(moving*.013*Math.sin(step),0,idle*.010*weight);
+   body.updateMatrix();
+   const blinkPhase=((t+seed*.71)%5.8+5.8)%5.8;
+   const blink=Math.exp(-(((blinkPhase-.18)/.081)**2));
+   eyes.forEach(e=>{e.scale.y=1-.92*blink;});
+   nostrils.forEach((n,i)=>{n.scale.y=1+.10*Math.sin(t*1.9+seed+i*.13)+moving*.055;});
    neck.rotation.x=.025*Math.sin(t*.68+seed)+moving*.048*Math.sin(step+.3);
    head.rotation.x=-neck.rotation.x*.65+.025*Math.sin(t*.9+seed);
    head.rotation.y=.025*Math.sin(t*.47+seed);
-   tail.rotation.z=.10*Math.sin(t*1.55+seed)+moving*.08*Math.sin(step-.7);tail.rotation.x=.055*Math.sin(t*.94+seed);
+   tail.rotation.z=.06*Math.sin(t*1.18+seed)+moving*.08*Math.sin(step-.7)+.24*Math.max(0,Math.sin(t*.48+seed))**8*Math.sin(t*4.8+seed);tail.rotation.x=.055*Math.sin(t*.94+seed);
    ears.forEach((e,i)=>{e.rotation.y=.14*Math.sin(t*.9+seed+i*1.5)+.19*Math.pow(Math.max(0,Math.sin(t*.37+seed+i*2.1)),5);e.rotation.x=.07*Math.sin(t*1.8+seed+i);});
    legs.forEach((l,i)=>{
     const gait=hoofMotion(distance,speed,i,s,seed);
     const x=l.x,z=l.z,hoofZ=z+gait.z/s,hoofY=gait.lift/s;
-    const top=[x,3.62+bob,z+(l.front?-.03:.06)];
+    const top=new THREE.Vector3(x,3.62,z+(l.front?-.03:.06)).applyMatrix4(body.matrix).toArray();
     // Shoulder/elbow and thigh/stifle move with the planted foot while
     // the lower pair is solved to reach the fetlock. Front knee and rear
     // hock bend in opposite directions anatomically.
-    const joint=[x,l.front?2.62+bob*.52:2.70+bob*.52,z+(l.front?-.19:.49)+gait.z*.30/s];
+    const joint=[x+(top[0]-x)*.52,l.front?2.62+(top[1]-3.62)*.52:2.70+(top[1]-3.62)*.52,z+(l.front?-.19:.49)+gait.z*.30/s];
     const target=[x,hoofY+.38,hoofZ-.04];
     const bend=solveLowerLeg(joint[1],joint[2],target[1],target[2],1.23,1.34,l.front?1:-1);
-    const knee=[x,bend.y,bend.z];
+    const knee=[x+(joint[0]-x)*.36,bend.y,bend.z];
     segmentPose(l.upper,top,joint,1);segmentPose(l.lower,joint,knee,1.12);segmentPose(l.cannon,knee,target,1.19);
     l.hoof.position.set(x,hoofY,hoofZ);l.hoof.rotation.x=gait.tilt;
    });
