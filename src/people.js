@@ -1,4 +1,4 @@
-import {faceMotion,clothMotion,faceDelta,garmentDelta,addMotionTargets,handCurlDelta,handGesture} from "./person-motion.js";
+import {faceMotion,clothMotion,faceDelta,garmentDelta,addMotionTargets,handCurlDelta,handGesture,upperBodyMotion} from "./person-motion.js";
 import {routeMotion,gaitForDistance,safePath,estimatedStreetCount} from "./street-life.js";
 import * as THREE from "three";
 import { worldToPlat } from "./orient.js";
@@ -1747,19 +1747,20 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
 
       // Torso lean rotates at the waist rather than at the ground. The head,
       // neck and arms follow the same skeleton; no detached joints.
-      euler.set(torsoLean,torsoYaw,0,"YXZ");
+      const posture=upperBodyMotion(elapsed,performanceSeed,{walking:a.kind==="walk",chat:talking});
+      euler.set(torsoLean+posture.pitch,torsoYaw+posture.yaw,posture.roll,"YXZ");
       quat.setFromEuler(euler);
       upperOffset.copy(upperPivot).applyQuaternion(quat).negate().add(upperPivot);
       scl.set(1,1,1);partMat.compose(upperOffset,quat,scl);
       upperPose.multiplyMatrices(rootMat,partMat);
-      shapeScale.makeScale(bw,1,bz);tParent.multiplyMatrices(upperPose,shapeScale);
+      shapeScale.makeScale(bw,1,bz*(1+posture.breath));tParent.multiplyMatrices(upperPose,shapeScale);
 
       if (p.torsoKind === "man") setMat(torsosMen, i, tParent);
       else if (p.torsoKind === "shirt") setMat(torsosShirt, i, tParent);
       else setMat(torsosWomen, i, tParent);
 
       if (!hasSkirt) setMat(pelvises, i, tParent);
-      setLocal(necks, i, tParent, 0, 0, 0, 0, 0, 0, 1 / bw, 1, 1 / bz);
+      setLocal(necks, i, tParent, 0, 0, 0, 0, 0, 0, 1 / bw, 1, 1 / (bz*(1+posture.breath)));
 
       // Tailoring layers
       if (p.coatTailLen > 0) {
@@ -1798,7 +1799,7 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
       // Head matrix (shared by skull, eyes, brows, mouth, beard, hair, and hat)
       const headS = child ? 1.13 : .98;
       pos.set(0, 4.95, 0.035);
-      euler.set(headPitch, headYaw, headRoll, "YXZ");
+      euler.set(headPitch, headYaw, headRoll+posture.headRoll, "YXZ");
       quat.setFromEuler(euler);
       scl.set(headS*p.headWidth,headS*p.headHeight,headS*p.headDepth);
       partMat.compose(pos, quat, scl);

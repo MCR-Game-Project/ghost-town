@@ -184,24 +184,36 @@ export function makeHeadGeo(lod = "hi") {
     const philtrum=gauss(vx,vy+.283,.057,.085)*front;
     const smile=gauss(Math.abs(vx)-.29,vy+.32,.083,.19)*front;
     const neckShade=smoothstep(.4,.9,-vy);
-    z-=.008*mouth+.007*philtrum;
-    const shade=1-.12*socket-.10*neckShade-.25*nostril-.18*mouth-.06*smile;
+    const underEye=gauss(Math.abs(vx)-.39,vy+.072,.20,.075)*front;
+    const lipRidge=gauss(Math.abs(vx)-.075,vy+.304,.048,.085)*front;
+    z-=.008*mouth+.007*philtrum+.009*nostril+.006*underEye;
+    z+=.004*lipRidge;
+    const shade=1-.12*socket-.10*neckShade-.25*nostril-.18*mouth-.06*smile-.043*underEye;
     pos.setXYZ(i,x,y,z);
-    colors[i*3]=Math.min(1.035,shade*(1+.055*cheek+.025*lip));
-    colors[i*3+1]=shade*(1-.018*cheek-.035*lip);
-    colors[i*3+2]=shade*(1-.04*cheek-.035*lip);
+    colors[i*3]=Math.min(1.035,shade*(1+.068*cheek+.035*lip+.018*noseTip));
+    colors[i*3+1]=shade*(1-.028*cheek-.035*lip-.012*noseTip);
+    colors[i*3+2]=shade*(1-.051*cheek-.040*lip-.026*noseTip);
   }
   geo.setAttribute("color",new THREE.BufferAttribute(colors,3));geo.computeVertexNormals();
   // Ears are attached to the head with shallow helix/concha relief, not a
   // deformation that looks like a sharp lump from side-on.
   const ears=[];
   for(const side of [-1,1]){
-    const ear=new THREE.SphereGeometry(1,high?20:9,high?16:7);
-    ear.scale(.065,.116,.061);ear.rotateZ(side*-.13);ear.translate(side*.268,.37,-.038);
-    ensureVertexColors(ear,.95,.88,.87);ears.push(ear);
-    if(high){
-      const inner=new THREE.SphereGeometry(1,12,10);inner.scale(.025,.067,.034);inner.translate(side*.305,.368,-.013);ensureVertexColors(inner,.73,.62,.59);ears.push(inner);
+    const ear=new THREE.SphereGeometry(1,high?28:10,high?24:8);
+    const v=ear.getAttribute("position"),c=new Float32Array(v.count*3);
+    for(let i=0;i<v.count;i++){
+     const x=v.getX(i),y=v.getY(i),z=v.getZ(i),forward=Math.max(0,z);
+     // Recessed concha, broad helix and rounded lobe within one pinna.
+     const hollow=gauss(x-side*.16,y-.04,.53,.65)*forward;
+     const ridge=gauss(x+side*.14,y-.12,.19,.59)*forward;
+     const lobe=gauss(x,y+.80,.66,.30);
+     v.setXYZ(i,.065*x*(1-.16*lobe),.116*y,.061*z-.033*hollow+.010*ridge);
+     const tone=.96-.23*hollow+.04*ridge;
+     c.set([tone, tone*(.91-.08*hollow),tone*(.89-.10*hollow)],i*3);
     }
+    ear.setAttribute("color",new THREE.BufferAttribute(c,3));
+    ear.rotateZ(side*-.13);ear.rotateY(side*.19);ear.translate(side*.268,.37,-.038);
+    ear.computeVertexNormals();ears.push(ear);
   }
   return mergeParts([geo,...ears]);
 }
@@ -291,13 +303,15 @@ export function makeHairBaseGeo(lod="hi"){
   const low=.08+.39*Math.max(0,cs)**.6-.13*Math.max(0,-cs);
   const top=Math.PI/2-.006;
   const phi=low+(top-low)*r/rows;
-  const wave=.004*Math.cos(theta*27+phi*5)+.003*Math.sin(theta*43-phi*13);
+  const swept=theta+.16*Math.sin(phi*2)+.12*Math.sin(theta-.44)*Math.cos(phi);
+  const part=Math.exp(-((Math.sin((theta-.52)/2)/.038)**2))*Math.max(0,Math.cos(phi))**.5;
+  const wave=.0037*Math.cos(swept*27+phi*5)+.0021*Math.sin(swept*43-phi*13)-.008*part;
   const radius=.022+wave+.010*Math.sin(phi);
   const x=Math.cos(phi)*sn*(.279+radius);
   const y=Math.sin(phi)*(.378+radius)+.379;
   const z=Math.cos(phi)*cs*(.315+radius)-.01;
   positions.push(x,y,z);
-  const shade=.89+.08*Math.cos(theta*27+phi*5)+.04*Math.sin(phi*9);
+  const shade=.89+.055*Math.cos(swept*27+phi*5)+.032*Math.sin(swept*43-phi*13)+.025*Math.sin(phi*9)-.10*part;
   colors.push(shade,shade*.99,shade*.97);
  }
  for(let r=0;r<rows;r++)for(let c=0;c<n;c++){const a=r*(n+1)+c,b=a+1,d=a+n+1;indices.push(a,b,d,b,d+1,d);}
