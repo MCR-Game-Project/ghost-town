@@ -1633,7 +1633,7 @@ onCensusYear = (year, source = "user") => {
     bands.push("pave-" + paveYears.filter((y) => value >= y).length);
     if (value >= 1938) bands.push("blacktop");
     // preview/vehicles: cars, street lamps, rolling stock, and wagons change with the slider year.
-    bands.push("landmarks-" + [1881, 1882, 1885, 1902, 1933, 1939, 1955].filter(y => value >= y).length);
+    bands.push("landmarks-" + [1881, 1882, 1885, 1902, 1903, 1933, 1939, 1955].filter(y => value >= y).length);
     bands.push(vehicleBand(value));
     bands.push(peopleBand(value, populationByYear.get(value)));
     return bands.join("|") || "same";

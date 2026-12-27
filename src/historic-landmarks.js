@@ -8,6 +8,26 @@ export function correctLandmarks(data, year) {
   const put=b=>{remove(b.id);data.buildings.push(b)};
   const sign=(text,y,width,height=1.8,reach=.45)=>({text,face:"front",y,width,height,reach,style:"wallDark"});
   const point=(id,name,x,z,look,blurb)=>data.places.push({id,name,x,z,look,blurb});
+  // The 1869 church originally faced Dean; the centennial records its turn
+  // toward Hurst on the corner lot in May 1903. Mark confirms the later
+  // church belongs at the corner, not behind a dwelling. Retain the dwelling
+  // from the 1893 Sanborn in the earlier view; its removal date is unknown.
+  // Coordinates below are in the unmirrored historic plat, not GPS.
+  const presby=find("presbyterian-church-1917")||find("presbyterian-church");
+  if(presby&&year>=1903){
+    const dx=-490-presby.x,dz=506-presby.z;
+    Object.assign(presby,{x:-490,z:506,facing:"+x"});
+    presby.notes=(presby.notes||"")+" Location correction (Mark Rauschert, December 2026): the church occupies the Hurst and Dean corner, farther north-northwest than the earlier model. Corner footprint is estimated; the adjacent dwelling shown on the 1893 Sanborn is not carried forward after the documented 1903 turn. Its actual removal date is unknown.";
+    remove("block71-dean-1893-2");
+    // Clear only trees that would now intersect the church footprint.
+    data.trees=(data.trees||[]).filter(t=>Math.abs(t.x-presby.x)>=presby.depth/2||Math.abs(t.z-presby.z)>=presby.width/2);
+    if(presby.facadeSpec?.camera){
+      // This photo-study camera uses the mirrored plat, not raw town coordinates.
+      const camera=presby.facadeSpec.camera;
+      Object.assign(camera,{x:camera.x+dx,z:camera.z-dz,lx:camera.lx+dx,lz:camera.lz-dz});
+    }
+    point("presbyterian-corner","First Presbyterian Church · Hurst & Dean",-405,550,[presby.x,presby.z],"Corner placement corrected from local knowledge; exact footprint and earlier dwelling removal date are estimated.");
+  }
   const opera=find("hardware-3");
   if(opera&&year>=1882&&year<1950){
     opera.name="Sperling’s Drug Store & Opera House";
