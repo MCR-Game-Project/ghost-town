@@ -1,3 +1,4 @@
+import {installSurfaceRealism} from "./material-realism.js";
 import {faceMotion,clothMotion,faceDelta,garmentDelta,addMotionTargets,handCurlDelta,handGesture,upperBodyMotion} from "./person-motion.js";
 import {routeMotion,gaitForDistance,safePath,estimatedStreetCount} from "./street-life.js";
 import * as THREE from "three";
@@ -1173,7 +1174,7 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
   const matSkin = new THREE.MeshStandardMaterial({
     color: "#ffffff",
     vertexColors: true,
-    roughness: 0.84,
+    roughness: 0.69,
     metalness: 0.0,
   });
   const matTrim = new THREE.MeshStandardMaterial({
@@ -1182,6 +1183,25 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
     roughness: 0.48,
     metalness: 0.05,
   });
+
+  // Hair and eye surfaces must not inherit wool or shoe response.
+  // Scalp strand shading follows the head's local curved coordinate frame.
+  const matHair=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.64,metalness:0});
+  matHair.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace("#include <common>","#include <common>\nvarying vec3 vHair;").replace("#include <begin_vertex>","#include <begin_vertex>\nvHair=position;");
+    shader.fragmentShader=shader.fragmentShader.replace("#include <common>","#include <common>\nvarying vec3 vHair;")
+      .replace("#include <color_fragment>",`#include <color_fragment>
+        float angle=atan(vHair.x,vHair.z+.01);
+        float strand=sin(angle*89.+vHair.y*31.+sin(vHair.y*19.)*.7);
+        float visible=1.-smoothstep(.004,.022,length(fwidth(vHair)));
+        diffuseColor.rgb*=1.+strand*.085*visible;
+      `)
+      .replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
+        roughnessFactor=clamp(roughnessFactor+strand*.09*visible,.42,.82);
+      `);
+  };
+  matHair.customProgramCacheKey=()=>"hair-strands-51";
+  const matEye=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.29,metalness:0});
 
   // Fine textile grain and broad folds replace the perfectly flat colored fabric.
   matCloth.onBeforeCompile=shader=>{
@@ -1202,9 +1222,14 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
     shader.fragmentShader=shader.fragmentShader.replace(head,head+"\nvarying vec3 vSkinPos;").replace("#include <color_fragment>",`#include <color_fragment>
       float detail=sin(vSkinPos.x*181.7+sin(vSkinPos.z*90.3))*sin(vSkinPos.y*213.5+vSkinPos.z*123.1);
       float fade=1.-smoothstep(.003,.025,length(fwidth(vSkinPos)));
-      diffuseColor.rgb*=1.+.018*detail*fade;`);
+      diffuseColor.rgb*=1.+.018*detail*fade;`)
+      .replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
+        roughnessFactor=clamp(roughnessFactor+detail*.025*fade,.60,.78);
+      `);
   };
   matSkin.customProgramCacheKey=()=>"human-skin-grain-v1";
+  installSurfaceRealism(matCloth,"fabric",{local:true});
+  installSurfaceRealism(matSkin,"skin",{local:true});
 
   const parts = [];
   // farOk: part is drawn at the far LOD (beyond ~60 ft). Facial/trim details stay close-only.
@@ -1223,17 +1248,17 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
   // Head & Face
   const facial=(geo,kind,n)=>addMotionTargets(geo,n,(x,y,z,m)=>faceDelta(x,y,z,kind,m));
   const cloth=(geo,kind)=>addMotionTargets(geo,4,(x,y,z,m)=>garmentDelta(x,y,z,kind,m));
-  const heads = makePart(facial(makeHeadGeo("hi"),"head",2), makeHeadGeo("lo"), matSkin);
-  const eyeWhites = makePart(facial(makeEyeWhitesGeo(),"eye",1), null, matTrim, false, false);
-  const irises = makePart(facial(makeIrisesGeo(),"iris",3), null, matTrim, false, false);
+  const heads = makePart(facial(makeHeadGeo("hi"),"head",4), makeHeadGeo("lo"), matSkin);
+  const eyeWhites = makePart(facial(makeEyeWhitesGeo(),"eye",1), null, matEye, false, false);
+  const irises = makePart(facial(makeIrisesGeo(),"iris",3), null, matEye, false, false);
   const eyelids = makePart(facial(makeEyelidsGeo(),"lid",1), null, matSkin, false, false);
   const brows = makePart(facial(makeBrowsGeo(),"brow",1), null, matCloth, false, false);
   const mouths = makePart(facial(makeMouthGeo(),"mouth",2), null, matCloth, false, false);
-  const beards = makePart(makeBeardGeo("hi"), makeBeardGeo("lo"), matCloth, false);
+  const beards = makePart(makeBeardGeo("hi"), makeBeardGeo("lo"), matHair, false);
   const necks = makePart(makeNeckGeo("hi"), makeNeckGeo("lo"), matSkin);
-  const hairBases = makePart(makeHairBaseGeo("hi"), makeHairBaseGeo("lo"));
-  const hairBuns = makePart(makeHairBunGeo("hi"), makeHairBunGeo("lo"), matCloth, false);
-  const hairBobs = makePart(makeHairSideBobGeo("hi"), makeHairSideBobGeo("lo"), matCloth, false);
+  const hairBases = makePart(makeHairBaseGeo("hi"), makeHairBaseGeo("lo"),matHair);
+  const hairBuns = makePart(makeHairBunGeo("hi"), makeHairBunGeo("lo"), matHair, false);
+  const hairBobs = makePart(makeHairSideBobGeo("hi"), makeHairSideBobGeo("lo"), matHair, false);
 
   // Torsos & Tailoring
   const torsosMen = makePart(makeTorsoMenGeo("hi"), makeTorsoMenGeo("lo"));

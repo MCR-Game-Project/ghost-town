@@ -1,3 +1,4 @@
+import {installSurfaceRealism} from "./material-realism.js";
 // Period vehicles, street lamps, and rolling stock (preview/vehicles).
 // Everything is parametric geometry in real feet; no photo textures. Each kind is merged
 // per material (cars, trains, wagons) or instanced (street lamps) to keep draw calls low.
@@ -21,7 +22,20 @@ const KEEP = new Set(["position", "normal", "uv", "color"]);
 
 const paintCache = new Map();
 const autoPaintCache=new Map();
-export function automobilePaint(color,rough=.36,metal=.2){const key=color+":"+rough+":"+metal;if(!autoPaintCache.has(key))autoPaintCache.set(key,new THREE.MeshPhysicalMaterial({color,roughness:rough,metalness:metal,clearcoat:.58,clearcoatRoughness:.22}));return autoPaintCache.get(key);}
+export function paintResponse(rough=.36,metal=.2){
+ // The period colors represent opaque enamel/lacquer on steel; paint itself
+ // is mostly dielectric, not exposed metal. Metallic pigments are subdued.
+ return {roughness:Math.max(.16,Math.min(.62,rough)),metalness:Math.max(0,Math.min(.10,metal*.22)),
+  clearcoat:Math.max(.12,Math.min(.78,(.57-rough)*2.5)),
+  clearcoatRoughness:Math.max(.11,Math.min(.42,rough*.62)),ior:1.47,specularIntensity:.85};
+}
+export function automobilePaint(color,rough=.36,metal=.2){
+ const key=color+":"+rough+":"+metal;if(!autoPaintCache.has(key)){
+  // Early enamel reads softer than high-gloss later automotive finishes.
+  const m=new THREE.MeshPhysicalMaterial({color,...paintResponse(rough,metal)});
+  installSurfaceRealism(m,"vehicle",{local:true});autoPaintCache.set(key,m);
+ }return autoPaintCache.get(key);
+}
 export function paintMat(color, rough = 0.42, metal = 0.25, opts = {}) {
   const key = `${color}:${rough}:${metal}:${opts.emissive || ""}`;
   if (!paintCache.has(key)) {
@@ -37,16 +51,16 @@ export function paintMat(color, rough = 0.42, metal = 0.25, opts = {}) {
 
 // Shared finishes.
 const F = {
-  tire: () => paintMat("#1c1b1a", 0.92, 0),
-  chrome: () => paintMat("#dfe3e6", 0.16, 0.92),
-  nickel: () => paintMat("#c9c6bb", 0.28, 0.8),
-  brass: () => paintMat("#b58e3e", 0.3, 0.85),
+  tire: () => installSurfaceRealism(paintMat("#1c1b1a", 0.92, 0),"rubber",{local:true}),
+  chrome: () => installSurfaceRealism(paintMat("#dfe3e6", 0.16, 0.92),"metal",{local:true}),
+  nickel: () => installSurfaceRealism(paintMat("#c9c6bb", 0.28, 0.8),"metal",{local:true}),
+  brass: () => installSurfaceRealism(paintMat("#b58e3e", 0.3, 0.85),"metal",{local:true}),
   glass: () => paintMat("#253039", 0.14, 0.3),
   lens: () => paintMat("#f3eedb", 0.2, 0.1, { emissive: "#fff4d2", emissiveIntensity: 0.25 }),
   tail: () => paintMat("#9e1c16", 0.35, 0.1, { emissive: "#5a0905", emissiveIntensity: 0.3 }),
   black: () => paintMat("#151515", 0.55, 0.2),
-  leather: () => paintMat("#2b211c", 0.75, 0),
-  canvas: () => paintMat("#1f1d1b", 0.85, 0),
+  leather: () => installSurfaceRealism(paintMat("#2b211c", 0.75, 0),"leather",{local:true}),
+  canvas: () => installSurfaceRealism(paintMat("#1f1d1b", 0.85, 0),"fabric",{local:true}),
   iron: () => paintMat("#2b2b2a", 0.6, 0.55),
   white: () => paintMat("#f1efe8", 0.4, 0.05),
 };
