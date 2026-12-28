@@ -48,6 +48,7 @@ export function addCommercialFacade(b,wallH,api,profile){
     if(Math.min(w,h,d)<=0)return;
     const g=new THREE.BoxGeometry(w,h,d);g.translate(x,y,z);finish(mat,g,side,repeat);
   };
+  const sculpt=(mat,side,x,y,z,g,repeat=false)=>{g.translate(x,y,z);finish(mat,g,side,repeat);};
   const cylinder=(mat,side,x,y,z,r,h,top=r)=>{
     const g=new THREE.CylinderGeometry(top,r,h,10);g.translate(x,y,z);finish(mat,g,side);
   };
@@ -174,7 +175,7 @@ export function addCommercialFacade(b,wallH,api,profile){
         rect(frameMat,0,sx,1.54,.05,sw,1.72,.25);
         rect(frameMat,0,sx,2.49,.04,sw,.16,.28);
         pane(0,sx,4.91,z-.04,sw-.10,4.62);
-        addDisplay({rect,cylinder,ball},displayMats,{x:sx,width:sw-.22,depth,trade,year:profile.sceneYear,seed:b.id,bay:i});
+        addDisplay({rect,cylinder,ball,sculpt},displayMats,{x:sx,width:sw-.22,depth,trade,year:profile.sceneYear,seed:b.id,bay:i});
       }
     }else{
       rect(frameMat,0,x,1.60,.04,w-.14,1.77,.29);
@@ -187,9 +188,10 @@ export function addCommercialFacade(b,wallH,api,profile){
         if(q<n-1)rect(frameMat,0,l+cw*(q+1),4.96,z,.09,4.79,.16);
       }
     }
-    if(!door)addDisplay({rect,cylinder,ball},displayMats,{x,width:w-.40,depth,trade,year:profile.sceneYear,seed:b.id,bay:i});
+    if(!door)addDisplay({rect,cylinder,ball,sculpt},displayMats,{x,width:w-.40,depth,trade,year:profile.sceneYear,seed:b.id,bay:i});
   }
   const glassGeo=panels.length?mergeGeometries(panels,false):null;
   if(glassGeo){const mesh=new THREE.Mesh(glassGeo,s.glass);mesh.renderOrder=3;mesh.name="Commercial facade glazing: "+b.id;scene.add(mesh);}
   for(const p of panels)p.dispose();
 }
+
