@@ -32,7 +32,7 @@ for(const width of [2,5,10,14])for(const bay of [0,1]){
  let count=0;addFactoryDisplay((mat,g)=>{count++;g.computeBoundingBox();const b=g.boundingBox;assert(b.min.z<0&&b.max.z<0);assert(b.min.x>=-width/2-.05&&b.max.x<=width/2+.05);assert(b.min.y>0);assert(mat.isMaterial);g.dispose();},displayMaterials({}),{width,depth:5.8,year:1900,bay});
  assert(count>15&&count<150);
 }
-for(const year of [1870,1880,1890,1900,1910,1925,1939,1940,1970]){
+for(const year of [1870,1880,1890,1900,1910,1925,1939,1940,1950,1970]){
  const data=mirrorPlat(getData(year)),buildings=data.buildings.filter(b=>b.id==="ball-bros"||b.id==="ball-bros-gridley");
  const active=year>=1880&&year<1940;
  assert.equal(data.places.some(p=>p.id==="ball-bros-bicycles"),active);
@@ -53,6 +53,31 @@ for(const year of [1870,1880,1890,1900,1910,1925,1939,1940,1970]){
    const off=new THREE.Vector3(.57,0,0);ray.set(position.clone().add(off),target.clone().sub(position).normalize());
    const sight=ray.intersectObject(g,true);assert(sight[0]?.object.material.name==="Angle-dependent plate glass","unobstructed factory window "+year+" "+p.id);
   }
+ }
+ // Test the existing i===1 double doorway and transom on the cream
+ // facade. The factory shell must not obscure the original doorway geometry.
+ // Probe the first rendered surface, not just whether hidden glass exists.
+ if(main?.facade?.ballCream){
+  const g=result.changeGroups.get(main.id).group;
+  const angle=({"+z":0,"-z":Math.PI,"+x":Math.PI/2,"-x":-Math.PI/2})[main.facing]+(main.rotation||0)*Math.PI/180;
+  const transform=new THREE.Matrix4().makeRotationY(angle).setPosition(main.x,0,main.z),inv=transform.clone().invert();
+  const sw=main.width*.94/4,cx=-main.width*.94/2+1.5*sw,fz=main.depth/2;
+  const probes=[
+   {name:"left door glass",x:cx-sw*.14,y:5.2,z:fz-.155,shop:true},
+   {name:"right door glass",x:cx+sw*.14,y:5.2,z:fz-.155,shop:true},
+   {name:"center door frame",x:cx,y:5.2,z:fz-.02},
+   {name:"door reveal",x:cx+sw*.30,y:5.2,z:fz-.22},
+   {name:"door transom glass",x:cx+sw*.28,y:9.55,z:fz-.10}
+  ];
+  for(const p of probes){
+   const ray=new THREE.Raycaster(new THREE.Vector3(p.x,p.y,fz+12).applyMatrix4(transform),new THREE.Vector3(0,0,-1).transformDirection(transform));
+   const hit=ray.intersectObject(g,true)[0];
+   assert(hit,year+" "+p.name+" is missing");
+   const depth=hit.point.clone().applyMatrix4(inv).z;
+   assert(Math.abs(depth-p.z)<.012,year+" "+p.name+" blocked: first surface "+depth.toFixed(3)+" vs expected "+p.z.toFixed(3));
+   if(p.shop)assert(hit.object.material.userData.isShopGlass,year+" "+p.name+" must show the original door glass");
+  }
+  console.log("PASS unobstructed cream facade doorway, frame, reveal and transom",year);
  }
  const corner=buildings.find(b=>b.id==="ball-bros-gridley");
  if(active&&corner?.facade?.mcpCorner){

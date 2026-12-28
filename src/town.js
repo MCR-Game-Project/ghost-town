@@ -1252,8 +1252,11 @@ export function buildTown(data, scene, options = {}) {
 
   // A real cut-out in the lower facade, not a painted inventory texture
   // over a solid wall. Keep the entire upper facade and rear/side mass.
-  const factoryFrontShell=(b,body,wallH,openings,depth=6,sideWindows=[])=>{
+  const factoryFrontShell=(b,body,wallH,openings,depth=6,sideWindows=[],frontSetback=0)=>{
     const f=b.depth/2,top=10.1,half=b.width/2;
+    // Match the original facade plane where existing door/sash geometry is
+    // recessed behind the nominal footprint. Keep display recesses unchanged.
+    const frontFace=f-frontSetback,frontDepth=depth-frontSetback;
     if(sideWindows.length){
       // The exposed Gridley-facing side is local -X after plat orientation.
       // Keep the upper wall intact; recess a short work bay behind each existing sash.
@@ -1271,17 +1274,17 @@ export function buildTown(data, scene, options = {}) {
       if(front-l>.02)box(body,-half+.25,top/2,(front+l)/2,.50,top,front-l);
       box(body,-half+sideDepth/2,top/2,back+.20,sideDepth,top,.40);
     }else box(body,0,wallH/2,-depth/2,b.width,wallH,b.depth-depth);
-    box(body,0,(wallH+top)/2,f-depth/2,b.width,wallH-top,depth);
-    for(const side of [-1,1])box(body,side*(half-.20),top/2,f-depth/2,.40,top,depth);
+    box(body,0,(wallH+top)/2,f-depth/2-frontSetback/2,b.width,wallH-top,frontDepth);
+    for(const side of [-1,1])box(body,side*(half-.20),top/2,f-depth/2-frontSetback/2,.40,top,frontDepth);
     let left=-half;
     for(const o of [...openings].sort((a,b)=>a.x-b.x)){
       const l=o.x-o.w/2,r=o.x+o.w/2;
-      if(l-left>.02)box(body,(l+left)/2,top/2,f-.25,l-left,top,.50);
-      if(o.bottom>.02)box(body,o.x,o.bottom/2,f-.25,o.w,o.bottom,.50);
-      if(top-o.top>.02)box(body,o.x,(top+o.top)/2,f-.25,o.w,top-o.top,.50);
+      if(l-left>.02)box(body,(l+left)/2,top/2,frontFace-.25,l-left,top,.50);
+      if(o.bottom>.02)box(body,o.x,o.bottom/2,frontFace-.25,o.w,o.bottom,.50);
+      if(top-o.top>.02)box(body,o.x,(top+o.top)/2,frontFace-.25,o.w,top-o.top,.50);
       left=r;
     }
-    if(half-left>.02)box(body,(left+half)/2,top/2,f-.25,half-left,top,.50);
+    if(half-left>.02)box(body,(left+half)/2,top/2,frontFace-.25,half-left,top,.50);
   };
   let factoryGlass=null;
   const factoryPane=(x,y,z,w,h)=>{
@@ -2732,7 +2735,10 @@ export function buildTown(data, scene, options = {}) {
     const winH = winW * 2;
     const winY = 16.15;
     const factory=ballFactoryActive(b,eraYear),factorySpan=b.width*.94,factorySw=factorySpan/4;
-    if(factory)factoryFrontShell(b,body,wallH,[0,2,3].map(i=>({x:-factorySpan/2+(i+.5)*factorySw,w:factorySw*.82,bottom:1.72,top:8.85})));
+    // The photograph-matched cream wall normally ends at fz - 0.60.
+    // Retain that setback so the unmodified i===1 doorway and transom sit
+    // in front of the solid shell just as they do in the later facade.
+    if(factory)factoryFrontShell(b,body,wallH,[0,2,3].map(i=>({x:-factorySpan/2+(i+.5)*factorySw,w:factorySw*.82,bottom:1.72,top:8.85})),6,[],.60);
     else box(body, 0, wallH / 2, -0.35, b.width, wallH, b.depth - 0.5);
     box(mats.stone, 0, 0.7, 0, b.width + 0.8, 1.4, b.depth + 0.5);
     const colonnette = (x) => {
