@@ -1,6 +1,6 @@
 import {installSurfaceRealism} from "./material-realism.js";
 import {faceIdentity,faceMotion,clothMotion,faceDelta,garmentDelta,addMotionTargets,handCurlDelta,handGesture,upperBodyMotion} from "./person-motion.js";
-import {planWorksites,occupationIds,occupationPose,createWorksite} from "./occupation-worksites.js";
+import {planWorksites,occupationIds,occupationPose,createWorksite,FREIGHT_WORKSITE_RADIUS} from "./occupation-worksites.js";
 import {errandMotion,conversationTurn,frontageErrand} from "./activity-motion.js";
 import {routeMotion,gaitForDistance,safePath,estimatedStreetCount} from "./street-life.js";
 import * as THREE from "three";
@@ -1068,10 +1068,10 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
     const nDepot = depotSpots.length ? Math.max(2, Math.round(targetCount * 0.16)) : 0;
     const nStore = storeSpots.length ? Math.max(4, Math.round(targetCount * 0.24)) : 0;
     const nYard = yardSpots.length ? Math.max(3, Math.round(targetCount * 0.18)) : 0;
-    for(const spec of planWorksites(buildings,year,isClear,groundYAt)){
+    for(const spec of planWorksites(buildings,year,isClear,groundYAt,tracks)){
       if(actors.length>=Math.floor(targetCount*.20)||!addActor(spec))continue;
       const a=actors.at(-1);a.worksite=createWorksite(scene,a);
-      workObstacles.push({x:a.x+Math.sin(a.yaw)*1.2,z:a.z+Math.cos(a.yaw)*1.2,radius:3.2});
+      workObstacles.push(a.occupation==="freight"?{x:a.x,z:a.z,radius:FREIGHT_WORKSITE_RADIUS}:{x:a.x+Math.sin(a.yaw)*1.2,z:a.z+Math.cos(a.yaw)*1.2,radius:3.2});
     }
     const nWalk = Math.max(0, targetCount - nDepot - nStore - nYard-actors.length);
     // Reserve a few purposeful trips before free walkers occupy the frontage.
@@ -1181,7 +1181,7 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
     const review=(id,name,list,distances)=>{
       for(const a of list)for(const d of distances)for(const offset of [.25,-.25,.6,-.6,1.05,-1.05]){
         const x=a.x+Math.sin(a.yaw+offset)*d,z=a.z+Math.cos(a.yaw+offset)*d;
-        if(!reviewClear(x,z,a.x,a.z))continue;
+        if(!reviewClear(x,z,a.x,a.z)||(a.occupation==="freight"&&onTrack(x,z,9)))continue;
         data.places.push({id,name,x,z,look:[a.x,a.z]});return;
       }
     };
@@ -1993,3 +1993,4 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
   update.activities=actors.filter(a=>a.activity||a.conversation).map(a=>({kind:a.kind,activity:a.activity,conversation:a.conversation,x:a.x,z:a.z,ax:a.ax,az:a.az,bx:a.bx,bz:a.bz,stopYaw:a.stopYaw,carry:a.carry}));
   return update;
 }
+

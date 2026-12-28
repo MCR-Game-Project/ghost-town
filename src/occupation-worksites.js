@@ -5,7 +5,24 @@ const directions={"+x":[1,0],"-x":[-1,0],"+z":[0,1],"-z":[0,-1]};
 const labels={smith:"Farrier & metalwork",freight:"Freight handling",merchant:"Shopkeeper sorting stock"};
 export const occupationIds={smith:"occupation-blacksmith",freight:"occupation-freight",merchant:"occupation-merchant"};
 const use=b=>[b.name,b.use,b.kind].join(" ").toLowerCase();
-export function planWorksites(buildings,year,isClear,groundY){
+// The renderer builds a 14-foot-wide ballast bed. Keep the entire animated
+// freight worksite (worker, bench, stacked and lifted crates) outside that
+// bed plus a two-foot margin, even at diagonal tracks and segment endpoints.
+export const FREIGHT_WORKSITE_RADIUS=4.5;
+export const FREIGHT_TRACK_CLEARANCE=7+2+FREIGHT_WORKSITE_RADIUS;
+export function freightTrackClear(tracks,x,z){
+ for(const track of tracks){
+  const points=track.points||[];
+  for(let i=1;i<points.length;i++){
+   const [ax,az]=points[i-1],[bx,bz]=points[i];
+   const dx=bx-ax,dz=bz-az,len2=dx*dx+dz*dz;
+   const t=len2?Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/len2)):0;
+   if(Math.hypot(x-ax-t*dx,z-az-t*dz)<FREIGHT_TRACK_CLEARANCE)return false;
+  }
+ }
+ return true;
+}
+export function planWorksites(buildings,year,isClear,groundY,tracks=[]){
  if(year<1854||year>1925)return [];
  const matches={
   smith:b=>/blacksmith|smithy|farrier|livery/.test(use(b)),
@@ -25,12 +42,17 @@ export function planWorksites(buildings,year,isClear,groundY){
     const depth=parallel?b.depth:b.width, width=parallel?b.width:b.depth;
     for(const gap of [5.5,8,11,15])for(const lateral of [-.24,.24,0,-.36,.36]){
      const x=b.x+nx*(depth/2+gap)+nz*width*lateral,z=b.z+nz*(depth/2+gap)-nx*width*lateral;
+     // A platform may be near the rails, but stationary freight work never
+     // receives the narrow pedestrian-platform exemption. Reject the complete
+     // swept envelope before trying any orientation; fall back to a clear side
+     // of the same freight building (or skip if no safe location exists).
+     if(kind==="freight"&&!freightTrackClear(tracks,x,z))continue;
      // Work bench sits alongside the frontage rather than across the sidewalk.
      for(const yaw of [Math.atan2(nz,-nx),Math.atan2(-nz,nx),Math.atan2(nx,nz)]){
       const fx=Math.sin(yaw),fz=Math.cos(yaw),rx=fz,rz=-fx;
       const ground=groundY(x,z);
       const footprint=[[0,0],[-1.3,0],[1.3,0],[-1.7,1.6],[1.7,1.6],[-1.7,3.3],[1.7,3.3],[0,2.5]];
-      if(!footprint.every(([r,d])=>{const px=x+rx*r+fx*d,pz=z+rz*r+fz*d;return isClear(px,pz,kind==="freight")&&Math.abs(groundY(px,pz)-ground)<.28;}))continue;
+      if(!footprint.every(([r,d])=>{const px=x+rx*r+fx*d,pz=z+rz*r+fz*d;return isClear(px,pz)&&Math.abs(groundY(px,pz)-ground)<.28;}))continue;
       if(result.some(o=>Math.hypot(o.x-x,o.z-z)<12))continue;
       result.push({occupation:kind,buildingId:b.id,buildingName:b.name,kind:"idle",x,z,y:ground,yaw,label:labels[kind]});
       break search;
@@ -77,7 +99,7 @@ function crate(g,w,h,d,wood,trim){
 export function createWorksite(scene,a){
  const fixed=new THREE.Group(),tool=new THREE.Group();
  fixed.name="Occupational worksite: "+a.occupation;tool.name="Occupational tool: "+a.occupation;
- fixed.userData={occupation:a.occupation,buildingId:a.buildingId,illustrative:true};
+ fixed.userData={occupation:a.occupation,buildingId:a.buildingId,illustrative:true,workerOrigin:[a.x,a.z]};
  tool.userData={occupationTool:a.occupation};
  scene.add(fixed,tool);
  const wood=material(0x78573c),trim=material(0x4d392b),iron=material(0x393a39,.65),steel=material(0x777b78,.7),paper=material(0xb99868),rope=material(0x614632);
@@ -142,3 +164,4 @@ export function createWorksite(scene,a){
   if(!built)anchor();
  }};
 }
+
