@@ -1,6 +1,7 @@
 // Portable storefront display kit, dimensions in feet. Inventory is illustrative,
 // based on recorded business use and scene year, never an assertion of stock.
 import * as THREE from "three";
+import {addFactoryDisplay} from "./factory-display.js";
 const matCache=new WeakMap();
 const hash=s=>{let h=2166136261;for(const c of String(s))h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0;};
 export function displayPeriod(year){return year<1900?"victorian":year<1945?"early-modern":year<1970?"midcentury":"modern";}
@@ -35,7 +36,7 @@ export function displayMaterials(mats){
  if(matCache.has(mats))return matCache.get(mats);
  const mk=(color,roughness=.82,metalness=0,emissive=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness,emissive:color,emissiveIntensity:emissive});
  const s={wood:mk("#765039",.58,0,.10),edge:mk("#b89865",.53,0,.08),cream:mk("#e3d2ad",.73,0,.10),
-  dark:mk("#413027",.83,0,.12),iron:mk("#59635d",.36,.63),brass:mk("#b49a5e",.35,.55),
+  dark:mk("#413027",.83,0,.12),leather:mk("#433126",.58,0,.08),sole:mk("#27201b",.85),iron:mk("#59635d",.36,.63),brass:mk("#b49a5e",.35,.55),
   glass:mk("#768259",.22,.18,.12),amber:mk("#986d40",.28,.12,.12),paper:mk("#dbc6a0",.86,0,.12),
   bread:mk("#b67a42",.9,0,.1),crust:mk("#653b20",.9,0,.1),light:mk("#fff0cb",.65,0,.62),
   cloth:["#b4684b","#68847b","#b49668","#c8b5af","#3d5260","#71634f","#c3aa7b","#46584b"].map(c=>mk(c,.94,0,.12)),
@@ -44,8 +45,9 @@ export function displayMaterials(mats){
 }
 // Adapter batches all shapes alongside the facade, so no individual inventory
 // item needs a draw call. Every object fits the bounded exhibition bay.
-export function addDisplay({rect,cylinder,ball},s,{x,width,depth,trade,year,seed,bay,side=0,front=-1.45}){
+export function addDisplay({rect,cylinder,ball,sculpt},s,{x,width,depth,trade,year,seed,bay,side=0,front=-1.45}){
  if(width<1.3||depth<2.2)return;
+ if(trade==="wagon-factory"&&sculpt){addFactoryDisplay((m,g)=>sculpt(m,side,0,0,0,g),s,{x,width,depth,year,bay,base:2.6});return;}
  const plan=displayPlan(trade,year,seed,bay,width),{items,period}=plan;
  if(trade==="closed")return;
  const W=width-.20,L=x-W/2,back=-Math.min(depth-.55,5.3);
@@ -131,3 +133,4 @@ export function addDisplay({rect,cylinder,ball},s,{x,width,depth,trade,year,seed
  if(year<1945){cyl(s.brass,x,7.85,-2.3,.035,1.03);sph(s.light,x,7.24,-2.3,.24,[1,.7,1]);}
  else {box(s.iron,x,8.56,-2.2,Math.min(W,3.3),.11,.54);box(s.light,x,8.49,-2.2,Math.min(W,3.2),.06,.40);}
 }
+

@@ -1,3 +1,4 @@
+import {ballFactoryActive} from "./factory-profile.js";
 // Portable streetscape defaults. No town name, geographic coordinate, or building ID
 // determines which buildings receive detailed geometry. A documented facade always
 // takes priority over these inferred rendering defaults.
@@ -17,6 +18,7 @@ const classifyTrade=t=>{
   if(/milliner|hat shop/.test(t))return "hats";
   if(/clothing|cloth|dry goods|shoe|boot|tailor/.test(t))return "cloth";
   if(/furniture|cabinet/.test(t))return "furniture";
+  if(/wagon|carriage|bicycle/.test(t)&&/factory|works|repository|manufactur/.test(t))return "wagon-factory";
   if(/hardware|tin |stove|harness|farm implement/.test(t))return "hardware";
   if(/restaurant|cafe|saloon|tavern|lunch/.test(t))return "food";
   if(/grocery|groceries|general store|market/.test(t))return "grocery";
@@ -46,9 +48,10 @@ export function commercialProfile(b,sceneYear){
   if(f.bays===0||f.upperBays===0||(f.bays??0)>maxBays||(f.upperBays??0)>Math.floor(b.width/1.7)||(f.sideBays??0)>Math.floor(b.depth/2.5))return null;
   const bays=f.bays??cap(b.width/(style==="modern"?15:frame?13:11),1,7);
   const upperBays=f.upperBays??cap(b.width/(style==="modern"?9:6.8),1,12);
-  const trade=tradeFor(b);
+  const trade=ballFactoryActive(b,sceneYear)?"wagon-factory":tradeFor(b);
   const finish=f.trimColor|| (style==="modern"?"#777b79":palette[hash(b.id||b.name||b.use)%palette.length]);
   const suggested={bays,upperBays,arches:style==="historic"&&!frame?"segmental":"flat",door:"right",cornice:style==="historic"&&!frame?"corbel":"plain",floorH,storefront:style==="modern"?"plate":frame?"wood":"iron"};
   // Do not infer side windows on a recorded party wall or invent opening counts.
   return {style,trade,sceneYear:sceneYear||1880,backKey:style==="modern"?null:interiors[trade]||null,finish,frame,facade:{...suggested,...f},estimated:!f.photoMatch,sourcePriority:f.photoMatch?"photograph":"recorded dimensions + architectural defaults"};
 }
+

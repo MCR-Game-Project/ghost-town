@@ -1,3 +1,4 @@
+import {ballFactoryActive} from "./factory-profile.js";
 // Historical corrections, with approximate parcels and dates explicitly recorded.
 // Sources: Bushnell, Illinois, Centennial 1854–1954, PDF pp.16–17,24,26,43,55,57,121,136;
 // Rand McNally Bankers Directory, 1936; F&M's public address, 484 East Main;
@@ -8,6 +9,22 @@ export function correctLandmarks(data, year) {
   const put=b=>{remove(b.id);data.buildings.push(b)};
   const sign=(text,y,width,height=1.8,reach=.45)=>({text,face:"front",y,width,height,reach,style:"wallDark"});
   const point=(id,name,x,z,look,blurb)=>data.places.push({id,name,x,z,look,blurb});
+  // Local historical correction supplied by Mark: Ball Brothers made
+  // wagons and bicycles through the 1930s. Window inventory is interpretive.
+  for(const b of data.buildings.filter(b=>b.id==="ball-bros"||b.id==="ball-bros-gridley")){
+    if(ballFactoryActive(b,year)){
+      b.use="wagon and bicycle factory";
+      b.notes=(b.notes||"")+" Local historical correction (Mark Rauschert): wagon and bicycle factory through the 1930s. Window equipment and layout are illustrative.";
+      if(b.id==="ball-bros"){
+        const a=({"+z":0,"-z":Math.PI,"+x":Math.PI/2,"-x":-Math.PI/2})[b.facing]||0,sx=Math.cos(a),sz=-Math.sin(a),fx=Math.sin(a),fz=Math.cos(a);
+        const offset=b.width*(b.facade?.ballCream ? .32 : .333);
+        for(const [id,label,side] of [["ball-bros-wagons","Ball Brothers · wagon works",1],["ball-bros-bicycles","Ball Brothers · bicycle works",-1]]){
+          const x=b.x+side*offset*sx,z=b.z+side*offset*sz,d=b.depth/2;
+          point(id,label,x+fx*(d+11),z+fz*(d+11),[x+fx*d,z+fz*d],"Illustrative factory equipment, not a documented interior photograph.");
+        }
+      }
+    }else if(year>=1940&&/wagon|carriage|bicycle/i.test(b.use||"")){b.use="former wagon and bicycle factory; later occupancy unverified";}
+  }
   // The 1869 church originally faced Dean; the centennial records its turn
   // toward Hurst on the corner lot in May 1903. Mark confirms the later
   // church belongs at the corner, not behind a dwelling. Retain the dwelling
@@ -90,3 +107,4 @@ export function correctLandmarks(data, year) {
     point("farmers-merchants","Farmers & Merchants · East Main",-67,-156,[-67,-215],"Replacement on the former Cole corner; placement and year provisional.");
   }
 }
+
