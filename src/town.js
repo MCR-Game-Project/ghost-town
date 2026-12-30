@@ -1,3 +1,6 @@
+import {ballFactoryActive} from "./factory-profile.js";
+import {addFactoryDisplay} from "./factory-display.js";
+import {displayMaterials,reflectiveGlass} from "./storefront-interior.js";
 import {streetSurface,junctionRanges,streetEdgeRuns,roadGeometry,streetMaterial} from "./streetscape.js";
 import {addOrnamentalPorch,addCantedBay,addGableTrim} from "./ornamental-architecture.js";
 import {architecturalProfile} from "./architecture-profile.js";
@@ -1247,6 +1250,68 @@ export function buildTown(data, scene, options = {}) {
     box(mats.trimDark, 0, 3.1, z + 3.6, Math.min(4.2, w * 0.4), 5.2, 0.12);
   };
 
+  // A real cut-out in the lower facade, not a painted inventory texture
+  // over a solid wall. Keep the entire upper facade and rear/side mass.
+  const factoryFrontShell=(b,body,wallH,openings,depth=6,sideWindows=[],frontSetback=0)=>{
+    const f=b.depth/2,top=10.1,half=b.width/2;
+    // Match the original facade plane where existing door/sash geometry is
+    // recessed behind the nominal footprint. Keep display recesses unchanged.
+    const frontFace=f-frontSetback,frontDepth=depth-frontSetback;
+    if(sideWindows.length){
+      // The exposed Gridley-facing side is local -X after plat orientation.
+      // Keep the upper wall intact; recess a short work bay behind each existing sash.
+      const sideDepth=4.6,back=-f,front=f-depth,c=(back+front)/2,d=front-back;
+      box(body,sideDepth/2,wallH/2,c,b.width-sideDepth,wallH,d);
+      box(body,-half+sideDepth/2,(wallH+top)/2,c,sideDepth,wallH-top,d);
+      let l=back;
+      for(const o of sideWindows){
+        const lo=o.z-o.w/2,hi=o.z+o.w/2;
+        if(lo-l>.02)box(body,-half+.25,top/2,(lo+l)/2,.50,top,lo-l);
+        box(body,-half+.25,o.bottom/2,o.z,.50,o.bottom,o.w);
+        box(body,-half+.25,(top+o.top)/2,o.z,.50,top-o.top,o.w);
+        l=hi;
+      }
+      if(front-l>.02)box(body,-half+.25,top/2,(front+l)/2,.50,top,front-l);
+      box(body,-half+sideDepth/2,top/2,back+.20,sideDepth,top,.40);
+    }else box(body,0,wallH/2,-depth/2,b.width,wallH,b.depth-depth);
+    box(body,0,(wallH+top)/2,f-depth/2-frontSetback/2,b.width,wallH-top,frontDepth);
+    for(const side of [-1,1])box(body,side*(half-.20),top/2,f-depth/2-frontSetback/2,.40,top,frontDepth);
+    let left=-half;
+    for(const o of [...openings].sort((a,b)=>a.x-b.x)){
+      const l=o.x-o.w/2,r=o.x+o.w/2;
+      if(l-left>.02)box(body,(l+left)/2,top/2,frontFace-.25,l-left,top,.50);
+      if(o.bottom>.02)box(body,o.x,o.bottom/2,frontFace-.25,o.w,o.bottom,.50);
+      if(top-o.top>.02)box(body,o.x,(top+o.top)/2,frontFace-.25,o.w,top-o.top,.50);
+      left=r;
+    }
+    if(half-left>.02)box(body,(left+half)/2,top/2,frontFace-.25,half-left,top,.50);
+  };
+  let factoryGlass=null;
+  const factoryPane=(x,y,z,w,h)=>{
+    factoryGlass ||= reflectiveGlass();
+    const g=new THREE.PlaneGeometry(w,h);g.translate(x,y,z);g.applyMatrix4(buildingMatrix);put(factoryGlass,g);
+  };
+  const factoryInterior=(x,face,width,bay,base)=>{
+    addFactoryDisplay((m,g)=>{g.translate(0,0,face);g.applyMatrix4(buildingMatrix);put(m,g);},displayMaterials(mats),{x,width,depth:5.8,year:eraYear,bay,base});
+  };
+
+  const factorySideWindow=(b,z,bay)=>{
+    const x=-b.width/2,y=6.3,w=2.85,h=5.3;
+    const local=new THREE.Matrix4().makeRotationY(-Math.PI/2).setPosition(x,0,z);
+    const emit=(m,g)=>{g.applyMatrix4(local);g.applyMatrix4(buildingMatrix);put(m,g);};
+    const trim=(m,cx,cy,cz,a,d,e)=>{const g=new THREE.BoxGeometry(a,d,e);g.translate(cx,cy,cz);emit(m,g);};
+    addFactoryDisplay(emit,displayMaterials(mats),{width:w-.22,depth:4.4,year:eraYear,bay,base:3.66});
+    factoryGlass ||= reflectiveGlass();
+    const pane=new THREE.PlaneGeometry(w-.12,h-.12);pane.translate(0,y,.16);emit(factoryGlass,pane);
+    for(const side of [-1,1]){
+      trim(mats.trim,side*w/2,y,.28,.16,h+.18,.20);
+      trim(mats.trim,0,y+side*h/2,.28,w+.20,.16,.20);
+    }
+    trim(mats.trim,0,y,.28,w,.15,.20);
+    trim(mats.trim,0,y-h/2-.17,.28,w+.6,.16,.48);
+    trim(mats.stone,0,y+h/2+.16,.26,w+.5,.20,.4);
+  };
+
   // Ground floor and upstairs windows copied from the Ball Bros. corner photograph.
   const drawPeakedStorefront = (b, wallH) => {
     const fz = b.depth / 2 + 0.16;
@@ -1258,8 +1323,17 @@ export function buildTown(data, scene, options = {}) {
     const winW = Math.min(6.4, gap - 1.5);
     for (const x of [-gap, gap]) {
       box(mats.trimDark, x, 1.15, fz, winW, 1.5, 0.22);
-      box(mats.glass, x, 5.15, fz, winW, 6.2, 0.12);
-      box(mats.trim, x, 5.15, fz + 0.08, winW + 0.35, 6.5, 0.1);
+      if(ballFactoryActive(b,eraYear)){
+        factoryInterior(x,b.depth/2,winW-.16,x<0?0:1,2.10);
+        factoryPane(x,5.15,fz,winW,6.2);
+        for(const side of [-1,1]){
+          box(mats.trim,x+side*winW/2,5.15,fz+.08,.18,6.5,.12);
+          box(mats.trim,x,5.15+side*3.17,fz+.08,winW+.35,.17,.12);
+        }
+      }else{
+        box(mats.glass, x, 5.15, fz, winW, 6.2, 0.12);
+        box(mats.trim, x, 5.15, fz + 0.08, winW + 0.35, 6.5, 0.1);
+      }
       box(mats.trim, x, 5.15, fz + 0.16, 0.1, 6.0, 0.06);
       box(mats.trim, x, 5.15, fz + 0.16, winW, 0.1, 0.06);
     }
@@ -2660,7 +2734,12 @@ export function buildTown(data, scene, options = {}) {
     const winW = 3.7;
     const winH = winW * 2;
     const winY = 16.15;
-    box(body, 0, wallH / 2, -0.35, b.width, wallH, b.depth - 0.5);
+    const factory=ballFactoryActive(b,eraYear),factorySpan=b.width*.94,factorySw=factorySpan/4;
+    // The photograph-matched cream wall normally ends at fz - 0.60.
+    // Retain that setback so the unmodified i===1 doorway and transom sit
+    // in front of the solid shell just as they do in the later facade.
+    if(factory)factoryFrontShell(b,body,wallH,[0,2,3].map(i=>({x:-factorySpan/2+(i+.5)*factorySw,w:factorySw*.82,bottom:1.72,top:8.85})),6,[],.60);
+    else box(body, 0, wallH / 2, -0.35, b.width, wallH, b.depth - 0.5);
     box(mats.stone, 0, 0.7, 0, b.width + 0.8, 1.4, b.depth + 0.5);
     const colonnette = (x) => {
       const z = fz + 0.28;
@@ -2852,13 +2931,16 @@ export function buildTown(data, scene, options = {}) {
     for (let i = 0; i < shops; i++) {
       const x = -shopSpan / 2 + (i + 0.5) * sw;
       const door = i === 1;
-      box(mats.reveal, x, 5.15, fz - 0.28, sw * 0.82, 7.5, 0.12);
+      if(!factory||door)box(mats.reveal, x, 5.15, fz - 0.28, sw * 0.82, 7.5, 0.12);
       if (door) {
         box(mats.glassShop, x - sw * 0.14, 5.2, fz - 0.18, sw * 0.2, 6.6, 0.05);
         box(mats.glassShop, x + sw * 0.14, 5.2, fz - 0.18, sw * 0.2, 6.6, 0.05);
         box(paint, x, 5.2, fz - 0.08, 0.12, 6.8, 0.12);
       } else {
-        for (const k of [-0.22, 0, 0.22]) {
+        if(factory){
+          factoryInterior(x,fz,sw*.76,i===3?1:0,1.80);
+          factoryPane(x,5.15,fz-.08,sw*.81,6.8);
+        }else for (const k of [-0.22, 0, 0.22]) {
           box(mats.glassShop, x + k * sw, 5.15, fz - 0.18, sw * 0.18, 6.8, 0.05);
         }
         box(paint, x - sw * 0.11, 5.15, fz - 0.08, 0.1, 6.9, 0.1);
@@ -2956,7 +3038,10 @@ export function buildTown(data, scene, options = {}) {
       body.userData.uvFeet = { u: 2.6, v: 1.3 };
     }
     const fz = b.depth / 2 + 0.12;
-    box(body, 0, wallH / 2, 0, b.width, wallH, b.depth);
+    const factory=ballFactoryActive(b,eraYear),along=Math.max(7,Math.round(b.depth/9));
+    const sideWindows=Array.from({length:along},(_,i)=>({z:-b.depth/2+5+((i+.5)*(b.depth-10))/along,w:2.85,bottom:3.65,top:8.95})).filter(o=>o.z+o.w/2<b.depth/2-6);
+    if(factory)factoryFrontShell(b,body,wallH,[-16.5,16.5].map(x=>({x,w:13.1,bottom:1.40,top:8.05})),6,sideWindows);
+    else box(body, 0, wallH / 2, 0, b.width, wallH, b.depth);
     box(mats.stone, 0, 0.55, 0, b.width + 0.2, 1.1, b.depth + 0.2);
     const belt = mats.stone.clone();
     belt.color.set("#e6e1d6");
@@ -3019,8 +3104,13 @@ export function buildTown(data, scene, options = {}) {
     const plates = [-16.5, 0, 16.5];
     for (const x of plates) {
       const gw = 14.2;
-      box(mats.reveal, x, 5.2, fz - 0.28, gw * 0.96, 8.4, 0.12);
-      box(mats.glassShop, x, 4.7, fz - 0.1, gw - 1.1, 6.6, 0.05);
+      if(factory&&x!==0){
+        factoryInterior(x,b.depth/2,gw-1.1,x<0?0:1,1.50);
+        factoryPane(x,4.7,fz-.10,gw-1.1,6.6);
+      }else{
+        box(mats.reveal, x, 5.2, fz - 0.28, gw * 0.96, 8.4, 0.12);
+        box(factory?mats.glass:mats.glassShop, x, 4.7, fz - 0.1, gw - 1.1, 6.6, 0.05);
+      }
       box(mats.glassShop, x, 9.15, fz - 0.04, gw - 1.4, 1.55, 0.05);
       const transom = new THREE.MeshStandardMaterial({ color: "#f7f4ee", roughness: 0.62 });
       box(transom, x, 8.25, fz + 0.14, gw - 0.85, 0.34, 0.18);
@@ -3053,13 +3143,13 @@ export function buildTown(data, scene, options = {}) {
       globe.applyMatrix4(buildingMatrix);
       put(globeMat, globe);
     }
-    const along = Math.max(7, Math.round(b.depth / 9));
     for (const side of [-1, 1]) {
       const sideX = side * (b.width / 2 + 0.16);
       for (let i = 0; i < along; i++) {
         const z = -b.depth / 2 + 5 + ((i + 0.5) * (b.depth - 10)) / along;
         sideSash(sideX, 16.6, z, side, 3.15, 5.8, "segmental", false, mats.trim);
-        sideSash(sideX, 6.3, z, side, 2.85, 5.3, "flat", false, mats.trim);
+        if(factory&&side===-1&&sideWindows.some(o=>Math.abs(o.z-z)<.01))factorySideWindow(b,z,i);
+        else sideSash(sideX, 6.3, z, side, 2.85, 5.3, "flat", false, mats.trim);
       }
     }
     const rot = (FACING[b.facing] ?? 0) + THREE.MathUtils.degToRad(b.rotation || 0);
@@ -3114,7 +3204,10 @@ export function buildTown(data, scene, options = {}) {
     if(cole) addColeLandmark(b,wallH,{mats,buildingMatrix,put,box,scene,body});
     else if(blockLandmark) addCommercialFacade(b,wallH,{mats,buildingMatrix,put,box,scene,body,frame},profile);
     else {
-      box(body, 0, wallH / 2, 0, b.width, wallH, b.depth);
+      if(ballFactoryActive(b,eraYear)&&b.facade?.peak){
+        const gap=b.width/3,w=Math.min(6.4,gap-1.5);
+        factoryFrontShell(b,body,wallH,[-gap,gap].map(x=>({x,w,bottom:2.05,top:8.25})));
+      }else box(body, 0, wallH / 2, 0, b.width, wallH, b.depth);
       box(mats.stone, 0, 0.45, 0, b.width + 0.3, 0.9, b.depth + 0.3);
     }
     if (frame) {
@@ -9194,3 +9287,4 @@ function makeProp(p, mats) {
   ensureColor(g);
   return g;
 }
+

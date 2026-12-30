@@ -10,7 +10,7 @@ const window=(t,start,end,fade)=>smooth((t-start)/fade)*smooth((end-t)/fade);
 
 // Independent, deterministic timings: neither clocks nor the number of
 // rendered frames change a person's behavior.
-export function faceMotion(t,seed,{chat=false,walking=false}={}){
+export function faceMotion(t,seed,{chat=false,walking=false,conversation=null}={}){
  t=Math.max(0,t);const interval=3.6+unit(seed,0)*2.7;
  const phase=t+unit(seed,1)*interval,n=Math.floor(phase/interval),local=phase-n*interval;
  const start=.35+unit(seed,n+17)*(interval-1.15),duration=.13+unit(seed,n+41)*.075;
@@ -19,8 +19,8 @@ export function faceMotion(t,seed,{chat=false,walking=false}={}){
  const gazeX=(unit(seed,g+90)*(blend)+unit(seed,g+89)*(1-blend)-.5)*2;
  const gazeY=(unit(seed,g+120)*blend+unit(seed,g+119)*(1-blend)-.5)*2;
  const conversationT=t+unit(seed,4)*8,cycle=Math.floor(conversationT/8),localTalk=conversationT-cycle*8;
- const speaking=chat?window(localTalk,.45,2.9+unit(seed,cycle+190)*1.1,.28):0;
- const listening=chat?window(localTalk,4.1,7.7,.48):0;
+ const speaking=conversation?conversation.speaking:chat?window(localTalk,.45,2.9+unit(seed,cycle+190)*1.1,.28):0;
+ const listening=conversation?conversation.listening:chat?window(localTalk,4.1,7.7,.48):0;
  const syllable=.28+.72*(.5+.5*Math.sin(t*TAU*(3.1+unit(seed,12)*.8)+unit(seed,5)*TAU))**1.5;
  const smile=clamp(.07+unit(seed,6)*.21+listening*.25+speaking*.11+.06*Math.sin(t*.69+seed));
  return {blink,smile,jaw:speaking*syllable*.68,brow:clamp(.1+speaking*.24+listening*.18+.09*Math.sin(t*.87+seed)),gazeX:gazeX*(walking?.32:.8),gazeY:gazeY*.45,nod:listening*.026*Math.sin(t*2.3+seed)};
@@ -57,9 +57,24 @@ export function garmentDelta(x,y,z,kind,mode){
  return [r>1e-6?x/r*ripple:0,.028*w*(mode===2?Math.sin(angle*2):Math.cos(angle*2)),r>1e-6?z/r*ripple:0];
 }
 const gauss=(x,y,sx,sy)=>Math.exp(-((x/sx)**2+(y/sy)**2));
+// Permanent differences in nose, cheeks and jaw: independent of expression
+// and stable across time. No historical person's likeness is inferred.
+export function faceIdentity(seed){return [unit(seed,301)*2-1,unit(seed,302)*2-1];}
+export function identityDelta(x,y,z,mode){
+ const front=smooth((z-.16)/.12),side=Math.sign(x);
+ if(mode===0){
+  const bridge=gauss(x,y-.365,.057,.095)*front,tip=gauss(x,y-.307,.072,.048)*front;
+  return [x*.115*tip,0,.026*bridge+.027*tip];
+ }
+ const cheek=gauss(Math.abs(x)-.17,y-.32,.065,.083)*front;
+ const jaw=gauss(Math.abs(x)-.17,y-.15,.095,.080)*front;
+ const chin=gauss(x,y-.095,.125,.048)*front;
+ return [side*(.017*cheek+.018*jaw),-.007*chin,.016*cheek+.018*chin];
+}
 // Mouth and neighboring skin share the smile/jaw controls to avoid a
 // floating mouth. The cheek motion is localized to the forward face.
 export function faceDelta(x,y,z,kind,mode){
+ if(kind==="head"&&mode>=2)return identityDelta(x,y,z,mode-2);
  if(kind==="eye"||kind==="iris"||kind==="lid"){
   if(mode===0)return [0,(.399-y)*.96,0];
   if(kind==="iris"&&mode===1)return [.006,0,0];

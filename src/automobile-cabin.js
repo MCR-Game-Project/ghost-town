@@ -17,12 +17,12 @@ const CABINS={
  modern:[3.05,4.55,2.30,-4.6,.52,-3.0,2.56,2.25,2.27]
 };
 export const cabinSpec=style=>CABINS[style]||null;
-const glass=new THREE.MeshPhysicalMaterial({name:"Thin automotive glazing",color:0x94b2bf,roughness:.12,metalness:.12,transparent:true,opacity:.23,depthWrite:false,side:THREE.DoubleSide,clearcoat:1,clearcoatRoughness:.10});
+const glass=new THREE.MeshPhysicalMaterial({name:"Thin automotive glazing",color:0x94b2bf,roughness:.11,metalness:0,ior:1.50,specularIntensity:.93,transparent:true,opacity:.23,depthWrite:false,side:THREE.DoubleSide,clearcoat:1,clearcoatRoughness:.10});
 // Stronger reflections at glancing angles, clearer looking straight through the pane.
 glass.onBeforeCompile=shader=>{
- shader.fragmentShader=shader.fragmentShader.replace("#include <normal_fragment_maps>","#include <normal_fragment_maps>\n diffuseColor.a=mix(0.17,0.48,pow(1.0-abs(dot(normal,normalize(vViewPosition))),3.0));");
+ shader.fragmentShader=shader.fragmentShader.replace("#include <normal_fragment_maps>","#include <normal_fragment_maps>\n diffuseColor.a=mix(0.12,0.54,pow(1.0-abs(dot(normal,normalize(vViewPosition))),3.0));");
 };
-glass.customProgramCacheKey=()=>"period-glass-fresnel";
+glass.customProgramCacheKey=()=>"period-glass-fresnel-51";
 export const automobileGlass=()=>glass;
 // Flat panes with separate edge seals; no solid extrusion through the passenger compartment.
 function quad(k,mat,p){

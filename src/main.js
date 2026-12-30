@@ -651,7 +651,7 @@ document.querySelectorAll("#touch button").forEach((btn) => {
 });
 
 // Phone layout: one Menu button opens the year, Go to, and Picture drawer.
-// On a desktop the button is hidden and the drawer has no box, so none of this shows.
+// On a desktop the button is hidden and the panels are already stacked.
 const menuButton = document.getElementById("menu-btn");
 function setDrawer(open) {
   document.body.classList.toggle("menu-open", open);
@@ -1642,7 +1642,7 @@ onCensusYear = (year, source = "user") => {
     bands.push("pave-" + paveYears.filter((y) => value >= y).length);
     if (value >= 1938) bands.push("blacktop");
     // preview/vehicles: cars, street lamps, rolling stock, and wagons change with the slider year.
-    bands.push("landmarks-" + [1881, 1882, 1885, 1902, 1933, 1939, 1955].filter(y => value >= y).length);
+    bands.push("landmarks-" + [1881, 1882, 1885, 1902, 1903, 1933, 1939, 1955].filter(y => value >= y).length);
     bands.push(vehicleBand(value));
     bands.push(peopleBand(value, populationByYear.get(value)));
     return bands.join("|") || "same";
@@ -1824,7 +1824,7 @@ async function main() {
   const immersive=document.getElementById("immersive"),restore=document.getElementById("restore-controls");
   const setImmersive=enabled=>{
     document.body.classList.toggle("immersive",enabled);immersive.setAttribute("aria-pressed",String(enabled));restore.hidden=!enabled;
-    if(enabled)document.body.classList.remove("menu-open");
+    if(enabled)setDrawer(false);
   };
   immersive.addEventListener("click",()=>setImmersive(true));
   restore.addEventListener("click",()=>setImmersive(false));

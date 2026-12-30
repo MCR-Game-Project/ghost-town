@@ -1,4 +1,7 @@
-import {faceMotion,clothMotion,faceDelta,garmentDelta,addMotionTargets,handCurlDelta,handGesture,upperBodyMotion} from "./person-motion.js";
+import {installSurfaceRealism} from "./material-realism.js";
+import {faceIdentity,faceMotion,clothMotion,faceDelta,garmentDelta,addMotionTargets,handCurlDelta,handGesture,upperBodyMotion} from "./person-motion.js";
+import {planWorksites,occupationIds,occupationPose,createWorksite,FREIGHT_WORKSITE_RADIUS} from "./occupation-worksites.js";
+import {errandMotion,conversationTurn,frontageErrand} from "./activity-motion.js";
 import {routeMotion,gaitForDistance,safePath,estimatedStreetCount} from "./street-life.js";
 import * as THREE from "three";
 import { worldToPlat } from "./orient.js";
@@ -172,7 +175,7 @@ function ensureNeighborVariety(actors, rng) {
   for (const a of actors) {
     const near = done.filter((b) => Math.hypot(a.x - b.x, a.z - b.z) < 16);
     const p = a.profile;
-    if (near.some((b) => b.poseType === a.poseType)) {
+    if (!a.conversation && near.some((b) => b.poseType === a.poseType)) {
       const used = new Set(near.map((b) => b.poseType));
       const free = poses.filter((pose) => !used.has(pose));
       if (free.length) a.poseType = pick(free, rng);
@@ -783,7 +786,9 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
     return false;
   };
 
+  const workObstacles=[];
   const isClear = (x, z, allowPlatform = false) => {
+    if(workObstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.radius))return false;
     if (insideBuilding(x, z, 1.8)) return false;
     if (inCarriageway(x, z, 0.8)) return false;
     if (onTrack(x, z, allowPlatform ? 3.2 : 9.0)) return false;
@@ -877,7 +882,7 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
       const sx = b.x + fv[0] * reach + (fv[0] === 0 ? lat : 0);
       const sz = b.z + fv[1] * reach + (fv[1] === 0 ? lat : 0);
       if (isClear(sx, sz)) {
-        storeSpots.push({ x: sx, z: sz, yaw: Math.atan2(fv[0], fv[1]) + (lat > 0 ? -0.45 : 0.45) });
+        storeSpots.push({ x: sx, z: sz, fx:fv[0], fz:fv[1], buildingId:b.id, yaw: Math.atan2(fv[0], fv[1]) + (lat > 0 ? -0.45 : 0.45) });
       }
     }
   }
@@ -934,36 +939,41 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
 
   const addActor = (spec) => {
     if(actors.some(a=>{
-      if(Math.hypot(a.x-spec.x,a.z-spec.z)<2.4)return true;
+      if(Math.hypot(a.x-spec.x,a.z-spec.z)<(a.occupation?4.1:2.4))return true;
       if(spec.kind==="walk"&&a.kind!=="walk")return distPointSeg(a.x,a.z,spec.ax,spec.az,spec.bx,spec.bz)<1.25;
       if(a.kind==="walk"&&spec.kind!=="walk")return distPointSeg(spec.x,spec.z,a.ax,a.az,a.bx,a.bz)<1.25;
       if(a.kind==="walk"&&spec.kind==="walk")return Math.min(distPointSeg(a.ax,a.az,spec.ax,spec.az,spec.bx,spec.bz),distPointSeg(a.bx,a.bz,spec.ax,spec.az,spec.bx,spec.bz),distPointSeg(spec.ax,spec.az,a.ax,a.az,a.bx,a.bz),distPointSeg(spec.bx,spec.bz,a.ax,a.az,a.bx,a.bz))<2;
       return false;
-    }))return;
+    }))return false;
     const rRoll = rng();
     let role;
     if (rRoll < 0.34) role = "man";
     else if (rRoll < 0.68) role = "woman";
     else if (rRoll < 0.84) role = "farmer";
     else role = rng() < 0.52 ? "boy" : "girl";
+    if(spec.occupation)role=spec.occupation==="merchant"?"man":"farmer";
+    else if(spec.activity==="delivery")role="farmer";
+    else if(spec.activity==="browse"&&(role==="boy"||role==="girl"))role="woman";
     const profile = dressProfile(era, role, rng);
+    if(spec.occupation==="smith")profile.overallsColor="#63432b";
     // Facial proportions and age/build vary by individual; the hat and all
     // facial parts use the same local transformation.
     profile.headWidth=.94+rng()*.13;profile.headDepth=.94+rng()*.12;
     profile.headHeight=.97+rng()*.08;
-    const carry=spec.kind==="walk"&&role!=="boy"&&role!=="girl"&&rng()<.26?(year<1930?"parcel":"bag"):null;
+    const carry=spec.activity==="delivery"?"parcel":spec.kind==="walk"&&role!=="boy"&&role!=="girl"&&rng()<.26?(year<1930?"parcel":"bag"):null;
     actors.push({
       ...spec,
       profile,
       carry,
       phase: rng() * Math.PI * 2,
       weightSide: rng() < 0.5 ? -1 : 1,
-      poseType: pick(["casual", "casual", "casual", "hip", "folded", "chatting"], rng),
+      poseType: spec.conversation?"chatting":pick(["casual", "casual", "casual", "hip", "folded", "chatting"], rng),
       lookBias: (rng() - 0.5) * 0.56,
       headTilt: (rng() - 0.5) * 0.10,
       armBiasL: 0.22 + rng() * 0.32,
       armBiasR: 0.22 + rng() * 0.32,
     });
+    return true;
   };
 
   // Group nearby storefront spots so 2-3 people stand talking together.
@@ -1006,23 +1016,34 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
   storeGroups.length = 0;
   storeGroups.push(...spread, ...remaining, ...otherGroups);
 
+  let conversationId=0;
   const fillCluster = (spots, n) => {
-    const cluster = spots.slice(0, 3);
-    if (cluster.length && cluster.length < n) {
-      const c = cluster[0];
-      // Keep the conversation partner cleanly on the walk/yard without straddling boardwalk curbs.
-      const towardStreet = c.z > 156 ? -2.2 : 2.2;
-      const tx = c.x + (cluster.length === 2 ? (c.x > cluster[0].x ? -2.4 : 2.4) : 1.6);
-      const tz = c.z + towardStreet;
-      if (isClear(tx, tz)) cluster.push({ x: tx, z: tz, yaw: c.yaw + Math.PI });
+    if(!spots.length||n<=0)return;
+    const c=spots[0],cluster=[c];
+    // Stand at conversational distance, across the same walking surface.
+    // Generate partners along the frontage instead of pairing remote shops.
+    const fx=c.fx??Math.sin(c.yaw),fz=c.fz??Math.cos(c.yaw);
+    for(const side of [-1,1])for(const offset of [3.6,5.0]){
+      const x=c.x+side*fz*offset+fx*.55,z=c.z-side*fx*offset+fz*.55;
+      if(isClear(x,z)&&Math.abs(groundYAt(x,z)-groundYAt(c.x,c.z))<.15)
+        cluster.push({...c,x,z});
     }
-    const take = Math.min(n, cluster.length);
-    const cx = cluster.slice(0, take).reduce((s, p) => s + p.x, 0) / take;
-    const cz = cluster.slice(0, take).reduce((s, p) => s + p.z, 0) / take;
-    for (let k = 0; k < take; k++) {
-      const sp = cluster[k];
-      const yaw = Math.hypot(cx - sp.x, cz - sp.z) > 0.4 ? Math.atan2(cx - sp.x, cz - sp.z) : sp.yaw;
-      addActor({ kind: "idle", x: sp.x, z: sp.z, y: groundYAt(sp.x, sp.z), yaw });
+    for(const sp of spots.slice(1))if(Math.hypot(sp.x-c.x,sp.z-c.z)<6.5)cluster.push(sp);
+    const added=[];
+    for(const sp of cluster){
+      if(added.length>=Math.min(n,3))break;
+      if(added.some(a=>Math.hypot(a.x-sp.x,a.z-sp.z)>7))continue;
+      if(addActor({kind:"idle",x:sp.x,z:sp.z,y:groundYAt(sp.x,sp.z),yaw:sp.yaw}))added.push(actors.at(-1));
+    }
+    // Only actually placed neighbors get a shared turn-taking clock.
+    if(added.length>1){
+      const id=++conversationId;
+      added.forEach((a,member)=>{
+        const others=added.filter(b=>b!==a);
+        const tx=others.reduce((s,b)=>s+b.x,0)/others.length,tz=others.reduce((s,b)=>s+b.z,0)/others.length;
+        a.yaw=Math.atan2(tx-a.x,tz-a.z);
+        a.conversation={id,member,count:added.length,looks:added.map(b=>b===a?0:Math.atan2(Math.sin(Math.atan2(b.x-a.x,b.z-a.z)-a.yaw),Math.cos(Math.atan2(b.x-a.x,b.z-a.z)-a.yaw)))};a.poseType="chatting";
+      });
     }
   };
 
@@ -1047,9 +1068,32 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
     const nDepot = depotSpots.length ? Math.max(2, Math.round(targetCount * 0.16)) : 0;
     const nStore = storeSpots.length ? Math.max(4, Math.round(targetCount * 0.24)) : 0;
     const nYard = yardSpots.length ? Math.max(3, Math.round(targetCount * 0.18)) : 0;
-    const nWalk = Math.max(0, targetCount - nDepot - nStore - nYard);
-
-    for (let i = 0; i < nWalk && sidewalkSpots.length; i++) {
+    for(const spec of planWorksites(buildings,year,isClear,groundYAt,tracks)){
+      if(actors.length>=Math.floor(targetCount*.20)||!addActor(spec))continue;
+      const a=actors.at(-1);a.worksite=createWorksite(scene,a);
+      workObstacles.push(a.occupation==="freight"?{x:a.x,z:a.z,radius:FREIGHT_WORKSITE_RADIUS}:{x:a.x+Math.sin(a.yaw)*1.2,z:a.z+Math.cos(a.yaw)*1.2,radius:3.2});
+    }
+    const nWalk = Math.max(0, targetCount - nDepot - nStore - nYard-actors.length);
+    // Reserve a few purposeful trips before free walkers occupy the frontage.
+    // Use the same population budget, not a second crowd.
+    const maxErrands=Math.min(6,Math.max(0,Math.floor(nWalk*.40)));
+    let errands=0;
+    for(const group of storeGroups){
+      if(errands>=maxErrands)break;
+      const activity=errands%3===1?"delivery":"browse";
+      for(const spot of group){
+        const route=frontageErrand(spot,isClear,groundYAt,activity);
+        if(route&&addActor({...route,activityOffset:(errands*3.9)%10})){errands++;break;}
+      }
+    }
+    // Give conversational clusters a place before free pedestrians reserve paths.
+    let storeAdded = 0;
+    for (let g = 0; g < storeGroups.length && storeAdded < nStore; g++) {
+      const before = actors.length;
+      fillCluster(storeGroups[g], Math.min(3, nStore - storeAdded));
+      storeAdded += actors.length - before;
+    }
+    for (let i = 0; i < nWalk-errands && sidewalkSpots.length; i++) {
       const seg = sidewalkSpots[(i * 5 + Math.floor(rng() * 3)) % sidewalkSpots.length];
       const span = seg.to - seg.from;
       const mid = seg.from + (0.15 + rng() * 0.7) * span;
@@ -1091,19 +1135,13 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
       }
     }
 
-    let storeAdded = 0;
-    for (let g = 0; g < storeGroups.length && storeAdded < nStore; g++) {
-      const before = actors.length;
-      fillCluster(storeGroups[g], Math.min(3, nStore - storeAdded));
-      storeAdded += actors.length - before;
-    }
-
     for (let i = 0; i < nDepot && depotSpots.length; i++) {
       const sp = depotSpots[i % depotSpots.length];
       const jx = sp.x + (i >= depotSpots.length ? (rng() - 0.5) * 6 : 0);
       if (isClear(jx, sp.z, true) && !actors.some((a) => Math.hypot(a.x - jx, a.z - sp.z) < 3.4)) {
+        const moving=i%3===0&&safePath(Math.max(sp.minX,jx-10),sp.z,Math.min(sp.maxX,jx+10),sp.z,(x,z)=>isClear(x,z,true));
         addActor({
-          kind: i % 3 === 0 && safePath(Math.max(sp.minX,jx-10),sp.z,Math.min(sp.maxX,jx+10),sp.z,(x,z)=>isClear(x,z,true)) ? "walk" : "idle",
+          kind: moving?"walk":"idle",activity:moving?"delivery":undefined,stopYaw:sp.yaw+Math.PI/2,activityOffset:i*1.9,
           ax: Math.max(sp.minX, jx - 10),
           az: sp.z,
           bx: Math.min(sp.maxX, jx + 10),
@@ -1143,13 +1181,28 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
     const review=(id,name,list,distances)=>{
       for(const a of list)for(const d of distances)for(const offset of [.25,-.25,.6,-.6,1.05,-1.05]){
         const x=a.x+Math.sin(a.yaw+offset)*d,z=a.z+Math.cos(a.yaw+offset)*d;
-        if(!reviewClear(x,z,a.x,a.z))continue;
+        if(!reviewClear(x,z,a.x,a.z)||(a.occupation==="freight"&&onTrack(x,z,9)))continue;
         data.places.push({id,name,x,z,look:[a.x,a.z]});return;
       }
     };
-    review("street-life","Street life · pedestrian close-up",candidates,[10,13,8]);
+    for(const a of actors.filter(a=>a.occupation)){
+      review(occupationIds[a.occupation],a.label+" · "+a.buildingName,[a],[10,13,8]);
+      const dest=data.places.find(p=>p.id===occupationIds[a.occupation]);
+      if(dest){dest.pitch=-.13;dest.blurb="Illustrative period work at a mapped workplace, not a documented individual or event.";}
+    }
+    review("street-life","Street life · pedestrian close-up",candidates.filter(a=>!a.occupation),[10,13,8]);
     const adults=candidates.filter(a=>a.profile.role!=="boy"&&a.profile.role!=="girl");
     review("street-life-face","Street life · facial expressions",adults,[4.7,6,7.5]);
+    review("street-life-conversation","Street life · conversation",adults.filter(a=>a.conversation),[8,11,6]);
+    for(const [kind,id,label] of [["browse","street-life-shopping","Street life · window shopping"],["delivery","street-life-delivery","Street life · parcel delivery"]]){
+      activityReview:for(const a of actors.filter(a=>a.activity===kind)){
+        for(const d of [9,12,15])for(const angle of [1.3,-1.3,.9,-.9,2.1,-2.1]){
+          const x=a.bx+Math.sin(a.stopYaw+angle)*d,z=a.bz+Math.cos(a.stopYaw+angle)*d;
+          if(!reviewClear(x,z,a.bx,a.bz))continue;
+          data.places.push({id,name:label,x,z,look:[a.bx,a.bz]});break activityReview;
+        }
+      }
+    }
     const walkers=actors.filter(a=>a.kind==="walk"&&(a.profile.skirtKind!=="none"||a.profile.coatTailLen>0||a.profile.shawlColor));
     walkers.sort((a,b)=>distanceToStore(a)-distanceToStore(b));
     garmentReview:for(const a of walkers){
@@ -1173,7 +1226,7 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
   const matSkin = new THREE.MeshStandardMaterial({
     color: "#ffffff",
     vertexColors: true,
-    roughness: 0.84,
+    roughness: 0.69,
     metalness: 0.0,
   });
   const matTrim = new THREE.MeshStandardMaterial({
@@ -1182,6 +1235,25 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
     roughness: 0.48,
     metalness: 0.05,
   });
+
+  // Hair and eye surfaces must not inherit wool or shoe response.
+  // Scalp strand shading follows the head's local curved coordinate frame.
+  const matHair=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.64,metalness:0});
+  matHair.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace("#include <common>","#include <common>\nvarying vec3 vHair;").replace("#include <begin_vertex>","#include <begin_vertex>\nvHair=position;");
+    shader.fragmentShader=shader.fragmentShader.replace("#include <common>","#include <common>\nvarying vec3 vHair;")
+      .replace("#include <color_fragment>",`#include <color_fragment>
+        float angle=atan(vHair.x,vHair.z+.01);
+        float strand=sin(angle*89.+vHair.y*31.+sin(vHair.y*19.)*.7);
+        float visible=1.-smoothstep(.004,.022,length(fwidth(vHair)));
+        diffuseColor.rgb*=1.+strand*.085*visible;
+      `)
+      .replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
+        roughnessFactor=clamp(roughnessFactor+strand*.09*visible,.42,.82);
+      `);
+  };
+  matHair.customProgramCacheKey=()=>"hair-strands-51";
+  const matEye=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.29,metalness:0});
 
   // Fine textile grain and broad folds replace the perfectly flat colored fabric.
   matCloth.onBeforeCompile=shader=>{
@@ -1202,9 +1274,14 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
     shader.fragmentShader=shader.fragmentShader.replace(head,head+"\nvarying vec3 vSkinPos;").replace("#include <color_fragment>",`#include <color_fragment>
       float detail=sin(vSkinPos.x*181.7+sin(vSkinPos.z*90.3))*sin(vSkinPos.y*213.5+vSkinPos.z*123.1);
       float fade=1.-smoothstep(.003,.025,length(fwidth(vSkinPos)));
-      diffuseColor.rgb*=1.+.018*detail*fade;`);
+      diffuseColor.rgb*=1.+.018*detail*fade;`)
+      .replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
+        roughnessFactor=clamp(roughnessFactor+detail*.025*fade,.60,.78);
+      `);
   };
   matSkin.customProgramCacheKey=()=>"human-skin-grain-v1";
+  installSurfaceRealism(matCloth,"fabric",{local:true});
+  installSurfaceRealism(matSkin,"skin",{local:true});
 
   const parts = [];
   // farOk: part is drawn at the far LOD (beyond ~60 ft). Facial/trim details stay close-only.
@@ -1223,17 +1300,17 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
   // Head & Face
   const facial=(geo,kind,n)=>addMotionTargets(geo,n,(x,y,z,m)=>faceDelta(x,y,z,kind,m));
   const cloth=(geo,kind)=>addMotionTargets(geo,4,(x,y,z,m)=>garmentDelta(x,y,z,kind,m));
-  const heads = makePart(facial(makeHeadGeo("hi"),"head",2), makeHeadGeo("lo"), matSkin);
-  const eyeWhites = makePart(facial(makeEyeWhitesGeo(),"eye",1), null, matTrim, false, false);
-  const irises = makePart(facial(makeIrisesGeo(),"iris",3), null, matTrim, false, false);
+  const heads = makePart(facial(makeHeadGeo("hi"),"head",4), makeHeadGeo("lo"), matSkin);
+  const eyeWhites = makePart(facial(makeEyeWhitesGeo(),"eye",1), null, matEye, false, false);
+  const irises = makePart(facial(makeIrisesGeo(),"iris",3), null, matEye, false, false);
   const eyelids = makePart(facial(makeEyelidsGeo(),"lid",1), null, matSkin, false, false);
   const brows = makePart(facial(makeBrowsGeo(),"brow",1), null, matCloth, false, false);
   const mouths = makePart(facial(makeMouthGeo(),"mouth",2), null, matCloth, false, false);
-  const beards = makePart(makeBeardGeo("hi"), makeBeardGeo("lo"), matCloth, false);
+  const beards = makePart(makeBeardGeo("hi"), makeBeardGeo("lo"), matHair, false);
   const necks = makePart(makeNeckGeo("hi"), makeNeckGeo("lo"), matSkin);
-  const hairBases = makePart(makeHairBaseGeo("hi"), makeHairBaseGeo("lo"));
-  const hairBuns = makePart(makeHairBunGeo("hi"), makeHairBunGeo("lo"), matCloth, false);
-  const hairBobs = makePart(makeHairSideBobGeo("hi"), makeHairSideBobGeo("lo"), matCloth, false);
+  const hairBases = makePart(makeHairBaseGeo("hi"), makeHairBaseGeo("lo"),matHair);
+  const hairBuns = makePart(makeHairBunGeo("hi"), makeHairBunGeo("lo"), matHair, false);
+  const hairBobs = makePart(makeHairSideBobGeo("hi"), makeHairSideBobGeo("lo"), matHair, false);
 
   // Torsos & Tailoring
   const torsosMen = makePart(makeTorsoMenGeo("hi"), makeTorsoMenGeo("lo"));
@@ -1539,6 +1616,7 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
     finalMat.multiplyMatrices(upperPose, wristMat);
     setMat(hPart, i, finalMat,[gesture.curl]);
     if(side===1){setMat(parcels,i,finalMat);setMat(shoppingBags,i,finalMat);}
+    actors[i].worksite?.updateHand(side,finalMat);
   };
 
   const soleL = { y: 0 };
@@ -1597,17 +1675,20 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
       let headRoll = 0;
       let strideMotion={walking:false};
       const performanceSeed=(year*7919+i*104729)>>>0;
-      const talking=a.kind==="idle"&&a.poseType==="chatting"&&actors.some(b=>b!==a&&b.kind==="idle"&&Math.hypot(a.x-b.x,a.z-b.z)<12);
-      const expression=faceMotion(elapsed,performanceSeed,{chat:talking,walking:a.kind==="walk"});
+      const dialogue=a.conversation?conversationTurn(elapsed,a.conversation.id,a.conversation.member,a.conversation.count):null;
+      const talking=!!dialogue;
+      const expression=faceMotion(elapsed,performanceSeed,{chat:talking,conversation:dialogue,walking:a.kind==="walk"});
+      let activityPose=null;
 
       const longSkirt = p.skirtKind === "full" || p.skirtKind === "bustle";
       const hasSkirt = p.skirtKind !== "none";
 
       if (a.kind === "walk") {
-        const motion=routeMotion(a,elapsed);
+        const motion=a.activity?errandMotion(a,elapsed):routeMotion(a,elapsed);
+        activityPose=motion;
         px=motion.x;pz=motion.z;py=groundYAt(px,pz);yaw=motion.yaw;
         const gait=gaitForDistance(motion.distance,motion.speed,hs,p.skirtKind,a.phase/(2*Math.PI));
-        strideMotion={walking:true,swing:gait.swing,weight:gait.weight,speed:motion.speed,phase:gait.cycle};
+        strideMotion={walking:motion.speed>.05,swing:gait.swing,weight:gait.weight,speed:motion.speed,phase:gait.cycle};
         hipRxL=gait.left.hip;hipRxR=gait.right.hip;
         kneeRxL=gait.left.knee;kneeRxR=gait.right.knee;
         ankleRxL=gait.left.ankle;ankleRxR=gait.right.ankle;
@@ -1699,11 +1780,38 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
         }
       }
 
+      // Speaking partner gestures; listeners keep their arms relaxed and nod.
+      if(dialogue){
+        const q=dialogue.gesture;
+        uArmRxL=-.09-q*.31;uArmRyL=-.07-q*.14;elbowRxL=-.32-q*.78;
+        uArmRxR=.055;uArmRyR=.04;elbowRxR=-.24;
+        headPitch+=dialogue.listening*.035*Math.sin(elapsed*2.2+i);
+        // Look toward the actual speaker; blend through the turn's pauses.
+        const target=dialogue.active===a.conversation.member?(dialogue.active+1)%a.conversation.count:dialogue.active;
+        headYaw=(a.conversation.looks[target]||0)*(.65*dialogue.listening+.45*dialogue.speaking)+a.lookBias*.15;
+      }
+      // Pause outside the display rather than clipping through a static door.
+      if(activityPose?.dwell){
+        const q=activityPose.gesture;
+        headYaw=a.activity==="browse"?Math.sin(elapsed*.9+i)*.17*activityPose.dwell:0;
+        headPitch=a.activity==="browse"?-.05*activityPose.dwell:.21*q;
+        torsoLean=.04*activityPose.dwell;
+        if(a.activity==="browse"){uArmRxL=-.12*q;elbowRxL=-.23-.39*q;}
+      }
       // Small gaze and nod gestures, never head-snapping toward the camera.
       headYaw+=expression.gazeX*.045;
       headPitch+=expression.nod+expression.gazeY*.035;
       const fabric=clothMotion(elapsed,performanceSeed,strideMotion);
-      if(a.carry){uArmRxR=.04;uArmRzR=.035;elbowRxR=-.26;}
+      if(a.carry){
+        const inspect=a.activity==="delivery"?(activityPose?.gesture||0):0;
+        uArmRxR=.04-.28*inspect;uArmRzR=.035;elbowRxR=-.26-.84*inspect;
+      }
+      if(a.occupation){
+        const work=occupationPose(a.occupation,elapsed);
+        uArmRxR=work.r;elbowRxR=work.re;uArmRxL=work.l;elbowRxL=work.le;
+        uArmRyR=work.ry;uArmRyL=work.ly;uArmRzL=uArmRzR=0;
+        torsoLean=torsoYaw=0;headYaw=0;headPitch=work.head;headRoll=0;
+      }
       if (haveCam) {
         const dist = Math.hypot(px - camX, pz - camZ, Math.max(0,(camera.position.y||0)-5));
         if (a._far) a._far = dist > 60;
@@ -1747,7 +1855,7 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
 
       // Torso lean rotates at the waist rather than at the ground. The head,
       // neck and arms follow the same skeleton; no detached joints.
-      const posture=upperBodyMotion(elapsed,performanceSeed,{walking:a.kind==="walk",chat:talking});
+      const posture=a.occupation?{pitch:0,yaw:0,roll:0,breath:0,headRoll:0}:upperBodyMotion(elapsed,performanceSeed,{walking:a.kind==="walk",chat:talking});
       euler.set(torsoLean+posture.pitch,torsoYaw+posture.yaw,posture.roll,"YXZ");
       quat.setFromEuler(euler);
       upperOffset.copy(upperPivot).applyQuaternion(quat).negate().add(upperPivot);
@@ -1793,8 +1901,8 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
       const shoulderX = (p.torsoKind === "woman" ? 0.45 : p.torsoKind === "shirt" ? 0.50 : 0.54) * bw;
       const armFlare = hasSkirt ? 0.11 : 0.045;
       const armBuild = bw * (p.role === "woman" || child ? 0.84 : 0.96);
-      setArmChain(i, -1, -shoulderX, 4.48, uArmRxL, uArmRyL, -armFlare + uArmRzL, elbowRxL, armBuild, uArmsL, fArmsL, handsL, puffsL, p.puffSleeve,handGesture(elapsed,performanceSeed,-1,{walking:a.kind==="walk",chat:talking}));
-      setArmChain(i, 1, shoulderX, 4.48, uArmRxR, uArmRyR, armFlare + uArmRzR, elbowRxR, armBuild, uArmsR, fArmsR, handsR, puffsR, p.puffSleeve,handGesture(elapsed,performanceSeed,1,{walking:a.kind==="walk",chat:talking,carry:!!a.carry}));
+      setArmChain(i, -1, -shoulderX, 4.48, uArmRxL, uArmRyL, -armFlare + uArmRzL, elbowRxL, armBuild, uArmsL, fArmsL, handsL, puffsL, p.puffSleeve,a.occupation?{curl:.84,wristPitch:0,wristYaw:0}:handGesture(elapsed,performanceSeed,-1,{walking:a.kind==="walk",chat:talking}));
+      setArmChain(i, 1, shoulderX, 4.48, uArmRxR, uArmRyR, armFlare + uArmRzR, elbowRxR, armBuild, uArmsR, fArmsR, handsR, puffsR, p.puffSleeve,a.occupation?{curl:.88,wristPitch:0,wristYaw:0}:handGesture(elapsed,performanceSeed,1,{walking:a.kind==="walk",chat:talking,carry:!!a.carry}));
 
       // Head matrix (shared by skull, eyes, brows, mouth, beard, hair, and hat)
       const headS = child ? 1.13 : .98;
@@ -1806,7 +1914,8 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
       headMat.multiplyMatrices(upperPose, partMat);
 
       const jaw=p.beard?expression.jaw*.5:expression.jaw;
-      setMat(heads, i, headMat,[expression.smile,jaw]);
+      const identity=faceIdentity(performanceSeed);
+      setMat(heads, i, headMat,[expression.smile,jaw,...identity]);
       setMat(eyeWhites, i, headMat,[expression.blink]);
       setMat(eyelids, i, headMat,[expression.blink]);
       const open=1-expression.blink;
@@ -1880,5 +1989,8 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
 
   applyPose(0);
 
-  return (elapsed, camera) => applyPose(elapsed, camera);
+  const update=(elapsed,camera)=>applyPose(elapsed,camera);
+  update.activities=actors.filter(a=>a.activity||a.conversation).map(a=>({kind:a.kind,activity:a.activity,conversation:a.conversation,x:a.x,z:a.z,ax:a.ax,az:a.az,bx:a.bx,bz:a.bz,stopYaw:a.stopYaw,carry:a.carry}));
+  return update;
 }
+
