@@ -144,6 +144,10 @@ button:hover { filter: brightness(1.08); }
 }
 
 #status {
+  z-index: 9;
+  pointer-events: none;
+  max-width: calc(100% - 24px);
+  text-align: center;
   left: 50%;
   bottom: 18px;
   transform: translateX(-50%);
@@ -298,6 +302,10 @@ button:hover { filter: brightness(1.08); }
   width: 100%;
   margin: 0;
   accent-color: var(--brick);
+}
+#stats input[type="range"]:disabled, #stats button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 #stats .year-row input[type="range"] {
   flex: 1;
