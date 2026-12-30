@@ -6,6 +6,7 @@ import { commercialProfile } from "./commercial-profile.js";
 import { correctLandmarks } from "./historic-landmarks.js";
 import * as THREE from "three";
 import { resolveStartYear } from "./start-year.js";
+import { createYearBuildLock } from "./year-build-lock.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { buildTown } from "./town.js";
 import { loadPhotographicSurfaces } from "./textures.js";
@@ -141,6 +142,14 @@ let populationByYear = new Map();
 let townPatches = {};
 let shownBuiltYear = null;
 let shownSliderYear = null;
+let syncYearControls = () => {};
+const yearBuildLock = createYearBuildLock(year => {
+  const status = document.getElementById("status");
+  status.hidden = year === null;
+  status.textContent = year === null ? "" : `Building ${year}… Please wait.`;
+  document.getElementById("change-replay").disabled = year !== null;
+  syncYearControls();
+});
 const townGroup = new THREE.Group();
 townGroup.name = "town";
 townGroup.rotation.y = ORIENT;
@@ -183,7 +192,7 @@ function cancelExample() {
   document.getElementById("change-replay").hidden = true;
 }
 function beginExample(key) {
-  if (!town || !selectHistoricalYear || !EXAMPLES[key]) return;
+  if (yearBuildLock.busy || !town || !selectHistoricalYear || !EXAMPLES[key]) return;
   const e = EXAMPLES[key];
   cancelExample();
   example = {key, stage:"before"};
@@ -202,11 +211,16 @@ function beforeExampleMounted() {
   pitch = example.key === "fire" ? .14 : .11;
   applyWalkCamera();
   showChange(e.title,e.detail,"Before the change");
-  exampleTimer = setTimeout(() => {
+  const advanceExample = () => {
     if (!example || example.stage !== "before") return;
+    if (yearBuildLock.busy) {
+      exampleTimer = setTimeout(advanceExample, 150);
+      return;
+    }
     example.stage = "after";
     selectHistoricalYear(e.to,"example");
-  },1500);
+  };
+  exampleTimer = setTimeout(advanceExample,1500);
 }
 document.getElementById("change-replay").addEventListener("click", () => {if(example)beginExample(example.key);});
 document.getElementById("change-pause").addEventListener("click", () => {
@@ -676,8 +690,8 @@ function syncDial() {
   if (!readout || !earlier || !later) return;
   const year = readout.firstChild ? readout.firstChild.textContent.trim() : "";
   if (dialYear.textContent !== year) dialYear.textContent = year;
-  dialEarlier.disabled = earlier.disabled;
-  dialLater.disabled = later.disabled;
+  dialEarlier.disabled = yearBuildLock.busy || earlier.disabled;
+  dialLater.disabled = yearBuildLock.busy || later.disabled;
 }
 dialEarlier.addEventListener("click", () => document.getElementById("year-earlier")?.click());
 dialLater.addEventListener("click", () => document.getElementById("year-later")?.click());
@@ -1100,6 +1114,8 @@ function frame(now=performance.now()) {
   townWeather.wind.value=shot||motionPreference.matches?0:WEATHER_PRESETS[weatherKey].wind;
   rainField.update(camera,dt,lightingQuality,camera.position.y,Boolean(shot)||motionPreference.matches||mode!=="walk");
   contact.render(scene,camera,{quality:lightingQuality,altitude:camera.position.y,enabled:mode!=="overview"});
+  // Release only after the new scene is drawn (and its transition is complete).
+  yearBuildLock.rendered(Boolean(timeChange));
 }
 
 window.addEventListener("resize", () => {
@@ -1282,12 +1298,13 @@ function renderStats(data, requested) {
     drops[id] = body;
   }
 
+  let acceptedIndex = initial;
   const show = (index, source = "user") => {
+    acceptedIndex = index;
     const entry = data.years[index];
     setReadout(entry.year, entry.populationLabel);
     slider.setAttribute("aria-valuetext", entry.populationLabel ? `${entry.year} - ${entry.populationLabel}` : String(entry.year));
-    earlier.disabled = index <= 0;
-    later.disabled = index >= years.length - 1;
+    syncYearControls();
     fillFacts(drops.census, entry.census);
     fillFacts(drops.school, entry.school);
     fillBusinesses(drops.businesses, entry.businesses);
@@ -1312,14 +1329,30 @@ function renderStats(data, requested) {
     examples.appendChild(button);
   }
   head.appendChild(examples);
+  syncYearControls = () => {
+    const busy = yearBuildLock.busy;
+    slider.disabled = busy;
+    earlier.disabled = busy || acceptedIndex <= 0;
+    later.disabled = busy || acceptedIndex >= years.length - 1;
+    for (const button of examples.querySelectorAll("button")) button.disabled = busy;
+    syncDial();
+  };
   selectHistoricalYear = (year,source) => {
+    if (yearBuildLock.busy) return;
     const index = years.indexOf(year);
     if (index < 0) return;
     slider.value = String(index);
     show(index,source);
   };
-  slider.addEventListener("input", () => show(Number(slider.value)));
+  slider.addEventListener("input", () => {
+    if (yearBuildLock.busy) {
+      slider.value = String(acceptedIndex);
+      return;
+    }
+    show(Number(slider.value));
+  });
   const stepYear = (direction) => {
+    if (yearBuildLock.busy) return;
     const index = Math.min(years.length - 1, Math.max(0, Number(slider.value) + direction));
     slider.value = String(index);
     show(index);
@@ -1334,8 +1367,8 @@ function renderStats(data, requested) {
     setReadout(requested, betweenPop);
     slider.setAttribute("aria-valuetext", betweenPop ? `${requested} - ${betweenPop}` : String(requested));
     slider.value = String(nearest);
-    earlier.disabled = nearest <= 0;
-    later.disabled = nearest >= years.length - 1;
+    acceptedIndex = nearest;
+    syncYearControls();
     fillFacts(drops.census, entry.census);
     fillFacts(drops.school, entry.school);
     fillBusinesses(drops.businesses, entry.businesses);
@@ -1343,14 +1376,10 @@ function renderStats(data, requested) {
   } else {
     show(initial);
   }
+  setTownNote(requested, builtTownYear(requested));
 }
 
 let onCensusYear = () => {};
-// Dragging the slider sends a year for every stop it passes, and each rebuild takes
-// a second or more. Only the last year asked for is built once the drag catches up,
-// not every stop in between (building them all piled up memory until Safari crashed).
-let pendingTown = null;
-let requestedBuiltYear = null;
 
 function setTownNote(sliderYear, shownYear) {
   const note = document.getElementById("town-note");
@@ -1628,7 +1657,7 @@ function mountTown(builtYear, sliderYear = builtYear, source = "user") {
 }
 
 onCensusYear = (year, source = "user") => {
-  if (!townSource) return;
+  if (!townSource || yearBuildLock.busy) return;
   if (source !== "example") cancelExample();
   const built = builtTownYear(year);
   setTownNote(year, built);
@@ -1647,25 +1676,30 @@ onCensusYear = (year, source = "user") => {
     bands.push(peopleBand(value, populationByYear.get(value)));
     return bands.join("|") || "same";
   };
-  const current = requestedBuiltYear ?? shownBuiltYear;
-  if (built === current && eraBand(year) === eraBand(shownSliderYear) && !pendingTown) {
+  if (built === shownBuiltYear && eraBand(year) === eraBand(shownSliderYear)) {
     shownSliderYear = year;
     if (town?.meta) town.meta.sliderYear = year;
     if (source === "example" && example?.stage === "before") beforeExampleMounted();
     return;
   }
+  // Lock synchronously, even before yielding to paint the loading message.
+  // Repeated clicks/drag events must not replace or queue this request.
+  if (!yearBuildLock.begin(year)) return;
   shownSliderYear = year;
-  requestedBuiltYear = built;
-  const waiting = pendingTown !== null;
-  pendingTown = { built, year, source };
-  if (waiting) return;
   setTimeout(() => {
-    const next = pendingTown;
-    pendingTown = null;
-    requestedBuiltYear = null;
-    mountTown(next.built, next.year, next.source);
-    // The year changes the town. It does not move the camera.
-    if (mode === "overview") setOverviewCaption();
+    try {
+      mountTown(built, year, source);
+      // The year changes the town. It does not move the camera.
+      if (mode === "overview") setOverviewCaption();
+      yearBuildLock.mounted();
+    } catch (error) {
+      shownBuiltYear = null;
+      yearBuildLock.fail();
+      const status = document.getElementById("status");
+      status.hidden = false;
+      status.textContent = `Could not build ${year}. Select a year to try again.`;
+      console.error(error);
+    }
   }, 150);
 };
 
@@ -1829,7 +1863,9 @@ async function main() {
   immersive.addEventListener("click",()=>setImmersive(true));
   restore.addEventListener("click",()=>setImmersive(false));
   window.addEventListener("keydown",e=>{if(e.code==="Escape"&&document.body.classList.contains("immersive"))setImmersive(false);});
+  yearBuildLock.begin(sliderYear);
   mountTown(builtTownYear(sliderYear), sliderYear);
+  yearBuildLock.mounted();
 
   const select = document.getElementById("places");
   select.addEventListener("change", () => {
@@ -1844,7 +1880,6 @@ async function main() {
     select.value = initialPlace.id;
     goToPlace(initialPlace);
   }
-  document.getElementById("status").hidden = true;
   loadPhotoIndex();
   bindPhotoViewer();
   loadStats(yearsPromise, sliderYear).catch((error) => {
@@ -1902,6 +1937,7 @@ async function main() {
 }
 
 main().catch((error) => {
+  yearBuildLock.fail();
   const status = document.getElementById("status");
   status.hidden = false;
   status.textContent = `The town could not be opened. ${error.message}`;

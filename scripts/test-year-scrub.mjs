@@ -110,8 +110,8 @@ const town = readFileSync(new URL("../src/town.js", import.meta.url), "utf8");
 ok(/const box = \(mat, cx, cy, cz, w, h, d\) => \{\s*const geo = boxGeometry\(w, h, d\);/.test(town), "box() uses the cheap box");
 ok(/keepTexture\(tex\);\s*const record = \{ tex, aspect/.test(town), "street-name labels, cached across years, are marked as shared");
 const census = main.match(/onCensusYear = \(year(?:, source = "user")?\) => \{[\s\S]*?\n\};/)?.[0] || "";
-ok(/setTimeout\(/.test(census) && /if \(waiting\) return;/.test(census), "a fast drag builds only the last year asked for, not every stop it passes");
-ok(/requestedBuiltYear \?\? shownBuiltYear/.test(census), "a year already on its way is not built twice");
+ok(/yearBuildLock\.busy/.test(census) && /yearBuildLock\.begin\(year\)/.test(census), "additional year requests are rejected while the selected town rebuilds");
+ok(/yearBuildLock\.mounted\(\)/.test(census) && /yearBuildLock\.rendered\(Boolean\(timeChange\)\)/.test(main), "the year lock lasts until the new scene renders and its transition completes");
 
 console.log(`\n${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);
