@@ -129,8 +129,6 @@ button.ghost, select {
 button:hover { filter: brightness(1.08); }
 
 #tools {
-  top: 92px;
-  right: 14px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -237,11 +235,8 @@ button:hover { filter: brightness(1.08); }
 
 #stats {
   position: absolute;
-  top: 292px;
-  right: 14px;
   z-index: 6;
   width: min(360px, calc(100% - 28px));
-  max-height: calc(100% - 310px);
   display: flex;
   flex-direction: column;
   background: var(--paper);
@@ -400,7 +395,6 @@ body.clean #stats { display: none !important; }
 @media (max-width: 720px) {
   #topbar { flex-direction: column; align-items: start; }
   #where { text-align: left; }
-  #tools { top: auto; bottom: 14px; right: 14px; left: auto; }
   h1 { font-size: 24px; }
   #walk-hint {
     left: 14px;
@@ -419,11 +413,6 @@ body.clean #stats { display: none !important; }
     transform: none;
   }
   #compass { top: 168px; }
-  #stats {
-    top: 168px;
-    max-height: 46vh;
-    width: min(320px, calc(100% - 28px));
-  }
 }
 
 @media (pointer: coarse) {
@@ -431,9 +420,39 @@ body.clean #stats { display: none !important; }
   #card { bottom: 118px; }
 }
 
-/* Phone layout. Desktop never matches these rules: the drawer wrapper has no
-   box of its own, and the Menu button and touch-only lines stay hidden. */
-#drawer { display: contents; }
+/* Desktop tools and town figures share a single right-hand stack. The
+   wrapper can scroll on short displays; the figures body scrolls independently
+   when there is room. Empty space never intercepts the 3D view. */
+#drawer {
+  position: absolute;
+  top: 92px;
+  right: 14px;
+  bottom: 14px;
+  width: min(360px, calc(100% - 28px));
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  overflow-y: auto;
+  pointer-events: none;
+}
+#drawer #tools, #drawer #stats {
+  position: static;
+  max-width: 100%;
+  min-width: 0;
+  pointer-events: auto;
+}
+#drawer #tools { flex: 0 0 auto; }
+#drawer #stats { flex: 0 1 auto; min-height: 44px; width: 100%; max-height: none; }
+#drawer #stats-body { min-height: 0; }
+#drawer #stats-toggle { flex: 0 0 auto; }
+#tools > *, #tools select { min-width: 0; max-width: 100%; }
+#tools select { width: 100%; }
+#tools button { white-space: normal; overflow-wrap: anywhere; }
+@media (min-width: 701px) and (max-width: 720px) {
+  #drawer { top: 168px; }
+}
 #menu-btn { display: none; }
 #year-dial { display: none; }
 .touch-only { display: none; }
@@ -501,13 +520,18 @@ body.clean #stats { display: none !important; }
     width: min(300px, calc(100% - 16px - env(safe-area-inset-left) - env(safe-area-inset-right)));
     max-height: calc(100% - 112px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     overflow-y: auto;
+    overflow-x: hidden;
+    align-items: stretch;
+    bottom: auto;
+    pointer-events: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
   }
   body.menu-open #drawer #stats,
   body.menu-open #drawer #tools {
     position: static;
-    width: auto;
+    width: 100%;
+    min-width: 0;
     max-height: none;
     flex: 0 0 auto;
   }
@@ -521,12 +545,13 @@ body.clean #stats { display: none !important; }
   #stats p, #stats li { font-size: 13.5px; }
   #tools {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 6px 8px;
     padding: 8px;
   }
   #tools label { font-size: 12px; }
   #tools select { padding: 6px 6px; font-size: 14px; }
+  #tools #immersive, #tools #rail-depart { grid-column: 1 / -1; padding: 8px 10px; font-size: 14px; }
   #tools #mode { grid-column: 1 / -1; padding: 8px 10px; font-size: 14px; }
 
   #card {
@@ -713,6 +738,7 @@ body.clean #stats { display: none !important; }
   #compass { top: calc(62px + env(safe-area-inset-top)); }
 }
 
+body.clean #drawer,
 body.clean #menu-btn,
 body.clean #year-dial,
 body.clean #welcome { display: none !important; }
@@ -832,3 +858,9 @@ a.button-link.ghost { color: var(--ink); background: transparent; border-color: 
 .change-buttons button {font-size:13px;padding:4px 12px;}
 body.clean #time-change {display:none!important;}
 @media(max-width:720px){#time-change {top:148px;left:10px;transform:none;width:min(350px,calc(100vw - 20px));min-width:0;z-index:7;}#time-change h2{font-size:17px;}#time-change p{font-size:12px;}}
+
+/* Immersive walk keeps the escape/restore control and touch movement available. */
+#restore-controls{position:fixed;top:12px;right:12px;z-index:50}
+#restore-controls[hidden]{display:none!important}
+body.immersive #topbar,body.immersive #drawer,body.immersive #tools,body.immersive #stats,body.immersive #menu-btn,body.immersive #year-dial,body.immersive #walk-hint,body.immersive #overview-hint,body.immersive #card,body.immersive #welcome,body.immersive #time-change{display:none!important}
+@media(pointer:fine){body.immersive #touch{display:none!important}}

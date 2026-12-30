@@ -1,3 +1,4 @@
+import {createRainField,setWeather,WEATHER_PRESETS,townWeather} from "./weather.js";
 import {createDaylightRig,createDaylightSky} from "./daylight.js";
 import {createContactLighting} from "./contact-lighting.js";
 import { architecturalProfile } from "./architecture-profile.js";
@@ -47,6 +48,9 @@ camera.rotation.order = "YXZ";
 
 const daylight=createDaylightRig(scene,renderer,{quality:shot?"cinema":"balanced"});
 const contact=createContactLighting(renderer);
+const rainField=createRainField(scene);
+const motionPreference=matchMedia("(prefers-reduced-motion: reduce)");
+let weatherKey="dry";
 let lightingQuality=shot?"cinema":"balanced";
 
 function bakeEnvironment() {
@@ -98,6 +102,8 @@ async function loadPhotographicSky() {
 
 function setLighting(name){
   daylight.setPreset(name);atmosphere.setPreset(name);
+  scene.fog.color.set(name==="overcast"?0xd2d8dc:0xb7c9d6);
+  scene.fog.density=(name==="overcast"?.00055:.00016)+WEATHER_PRESETS[weatherKey].fog;
   if(name==="afternoon"&&photoSky){
     scene.environment=photoEnvironment;scene.background=photoSky;scene.backgroundRotation.y=Math.PI;scene.environmentRotation.y=Math.PI;sky.visible=false;
   }else{
@@ -645,7 +651,7 @@ document.querySelectorAll("#touch button").forEach((btn) => {
 });
 
 // Phone layout: one Menu button opens the year, Go to, and Picture drawer.
-// On a desktop the button is hidden and the drawer has no box, so none of this shows.
+// On a desktop the button is hidden and the panels are already stacked.
 const menuButton = document.getElementById("menu-btn");
 function setDrawer(open) {
   document.body.classList.toggle("menu-open", open);
@@ -1090,6 +1096,9 @@ function frame(now=performance.now()) {
   }
   sky.position.copy(camera.position);
   daylight.position(camera,Math.max(5.55,camera.position.y),mode==="overview"?orbit.target:null);
+  townWeather.time.value=shot||motionPreference.matches?0:clock.elapsedTime;
+  townWeather.wind.value=shot||motionPreference.matches?0:WEATHER_PRESETS[weatherKey].wind;
+  rainField.update(camera,dt,lightingQuality,camera.position.y,Boolean(shot)||motionPreference.matches||mode!=="walk");
   contact.render(scene,camera,{quality:lightingQuality,altitude:camera.position.y,enabled:mode!=="overview"});
 }
 
@@ -1803,6 +1812,23 @@ async function main() {
   const sliderYear = resolveStartYear(params.get("year"), yearsData);
   shownSliderYear = sliderYear;
   await visualsPromise;
+  const weather=document.getElementById("weather");
+  function applyWeather(key){
+    weatherKey=Object.hasOwn(WEATHER_PRESETS,key)?key:"dry";
+    weather.value=weatherKey;setWeather(weatherKey);
+    if(weatherKey==="rain")light.value="overcast";
+    setLighting(light.value);
+  }
+  weather.addEventListener("change",()=>applyWeather(weather.value));
+  if(params.has("weather"))applyWeather(params.get("weather"));
+  const immersive=document.getElementById("immersive"),restore=document.getElementById("restore-controls");
+  const setImmersive=enabled=>{
+    document.body.classList.toggle("immersive",enabled);immersive.setAttribute("aria-pressed",String(enabled));restore.hidden=!enabled;
+    if(enabled)setDrawer(false);
+  };
+  immersive.addEventListener("click",()=>setImmersive(true));
+  restore.addEventListener("click",()=>setImmersive(false));
+  window.addEventListener("keydown",e=>{if(e.code==="Escape"&&document.body.classList.contains("immersive"))setImmersive(false);});
   mountTown(builtTownYear(sliderYear), sliderYear);
 
   const select = document.getElementById("places");

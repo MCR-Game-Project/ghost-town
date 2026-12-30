@@ -1,3 +1,5 @@
+import {townWeather} from "./weather.js";
+const enhancedDetail={value:1};
 // Reusable foot-scale streetscape geometry and materials. Historical dates are
 // supplied by the town record; this module does not infer when a town paved.
 import * as THREE from "three";
@@ -57,7 +59,7 @@ export function streetMaterial(surface,photo) {
   const mat=new THREE.MeshStandardMaterial({color:base,roughness:dirt?.99:.94,metalness:0,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
   mat.name="Street surface: "+surface;
   mat.onBeforeCompile=shader=>{
-    if(photo)shader.uniforms.streetPhoto={value:photo.map};
+    if(photo)shader.uniforms.streetPhoto={value:photo.map};shader.uniforms.uStreetDetail=enhancedDetail;shader.uniforms.uRoadWet=townWeather.wet;shader.uniforms.uRoadRain=townWeather.rain;shader.uniforms.uWeatherTime=townWeather.time;
     shader.vertexShader=shader.vertexShader.replace("#include <common>",`#include <common>
 attribute float streetHalf; attribute float streetJunction;
 varying vec2 vStreet; varying vec2 vStreetWorld; varying float vHalf; varying float vJunction;`)
@@ -65,6 +67,7 @@ varying vec2 vStreet; varying vec2 vStreetWorld; varying float vHalf; varying fl
 vStreet=uv;vStreetWorld=position.xz;vHalf=streetHalf;vJunction=streetJunction;`);
     shader.fragmentShader=shader.fragmentShader.replace("#include <common>",`#include <common>
 varying vec2 vStreet; varying vec2 vStreetWorld; varying float vHalf; varying float vJunction;
+uniform float uStreetDetail;uniform float uRoadWet,uRoadRain,uWeatherTime;
 ${photo?"uniform sampler2D streetPhoto;":""}
 float stHash(vec2 q){return fract(sin(dot(q,vec2(127.1,311.7)))*43758.5453);}
 float stNoise(vec2 q){vec2 i=floor(q), f=fract(q);f=f*f*(3.-2.*f);return mix(mix(stHash(i),stHash(i+vec2(1,0)),f.x),mix(stHash(i+vec2(0,1)),stHash(i+1.),f.x),f.y);}
@@ -76,24 +79,64 @@ float across=abs(vStreet.x);float shoulder=smoothstep(.72,.99,across/max(vHalf,1
 float wiggle=(stNoise(vec2(vStreet.y*.065,0.))-.5)*1.4;
 float lane=min(max(vHalf*.32,3.5),10.);
 float track= max(stLine(across-lane-2.2-wiggle,.40),stLine(across-max(1.,lane-2.2)-wiggle,.40))*vJunction;
-float relief=grain*.024;
+float relief=grain*.012;
+float stFootprint=max(length(dFdx(w)),length(dFdy(w)));
+float stFine=(1.-smoothstep(.025,.12,stFootprint))*uStreetDetail;
+float chips=stNoise(w*13.);
+float stAggregate=smoothstep(.58,.93,chips);
+float stSmall=(1.-smoothstep(.045,.20,stFootprint))*uStreetDetail;
+diffuseColor.rgb*=1.+stSmall*(stAggregate-.28)*.20;
+float stPatch=stNoise(w*.16+9.);
+float dust=smoothstep(.40,.73,stPatch);
+diffuseColor.rgb*=1.+uStreetDetail*((stPatch-.5)*.16+(fine-.5)*.11);
+relief+=(chips-.5)*.018*stFine;
+diffuseColor.rgb*=1.+(chips-.5)*.22*stFine;
 diffuseColor.rgb*=.84+broad*.26+fine*.09;
-${photo?`float photoLum=dot(texture2D(streetPhoto,w/3.6).rgb,vec3(.2126,.7152,.0722));diffuseColor.rgb*=clamp(.68+photoLum*1.17,.68,1.32);relief+=photoLum*.027;`:""}
+${photo?`vec2 turn=mat2(.82,-.57,.57,.82)*w;
+float photoA=dot(texture2D(streetPhoto,w/5.8).rgb,vec3(.2126,.7152,.0722));
+float photoB=dot(texture2D(streetPhoto,turn/10.9+vec2(.29,.61)).rgb,vec3(.2126,.7152,.0722));
+float photoLum=mix(photoA,photoB,.34+.31*stPatch);
+diffuseColor.rgb*=clamp(.83+photoLum*.63,.83,1.19);relief+=(photoLum-.5)*.012;`:""}
 ${dirt?`float worn=track*(.45+broad*.55);
-diffuseColor.rgb*=1.-worn*.32;diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.83,.9,.75),shoulder*.7);
+diffuseColor.rgb*=1.-worn*.20;diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.83,.9,.75),shoulder*.7);
 float loose=stNoise(w*3.9);diffuseColor.rgb*=1.+smoothstep(.65,.9,loose)*.19;
 float damp=smoothstep(.68,.92,stNoise(vec2(vStreet.x*.23,vStreet.y*.09)))*track;
-diffuseColor.rgb*=1.-damp*.28;relief-=worn*.035;`:
+diffuseColor.rgb*=1.-damp*.28;relief-=worn*.018;
+diffuseColor.rgb*=1.-uStreetDetail*shoulder*dust*.095;`:
 surface==="brick"?`vec2 p=w/vec2(.68,.33);p.x+=mod(floor(p.y),2.)*.5;vec2 joint=abs(fract(p)-.5);float seam=smoothstep(.43,.49,max(joint.x,joint.y));
 diffuseColor.rgb*=.86+stHash(floor(p))*.25;diffuseColor.rgb*=1.-seam*.37;relief-=seam*.025;`:
 surface==="concrete"?`vec2 slab=abs(fract(w/vec2(12.,16.))-.5);float seam=smoothstep(.494,.499,max(slab.x,slab.y));diffuseColor.rgb*=.96+stHash(floor(w/vec2(12.,16.)))*.09;diffuseColor.rgb*=1.-seam*.43;relief-=seam*.015;`:
-`float repair=smoothstep(.62,.7,stNoise(w*.13));diffuseColor.rgb*=1.-repair*.12;float seam=stLine(fract(vStreet.y/38.)*38.-19.,.025)*smoothstep(.55,.7,broad);diffuseColor.rgb*=1.-seam*.19;`}
+`float repair=smoothstep(.62,.7,stNoise(w*.13));
+float crackBase=abs(stNoise(w*vec2(.37,.22)+vec2(stNoise(w*.17)*2.5))-.5);
+float crack=(1.-smoothstep(.014,.046,crackBase))*smoothstep(.60,.85,stNoise(w*.075+14.))*uStreetDetail;
+diffuseColor.rgb*=1.-crack*.27;relief-=crack*.014;diffuseColor.rgb*=1.-repair*.12;float seam=stLine(fract(vStreet.y/38.)*38.-19.,.025)*smoothstep(.55,.7,broad);diffuseColor.rgb*=1.-seam*.19;`}
 ${!dirt?`diffuseColor.rgb*=1.-shoulder*.22-track*.08;relief-=shoulder*.012;`:""}
+// Depressions and tire ruts hold water. Paved surfaces retain a thin film;
+// earth instead darkens into mud. No metallic tint: water is dielectric.
+float wetAmount=uRoadWet;
+float poolShape=stNoise(vec2(vStreet.x*.56,vStreet.y*.16)+vec2(19.,4.))*.72+stNoise(w*.62+11.)*.28;
+float basin=max(shoulder*.87,${dirt?"track*.88":"track*.38"})+.16;
+float pool=smoothstep(.67,.80,poolShape+basin*.18)*wetAmount;
+float waterFilm=wetAmount*(.36+.28*stPatch);
+diffuseColor.rgb*=1.-waterFilm*${dirt?".56":".40"}-pool*.20;
+relief*=1.-pool*.94;
+float ripple=0.;
+if(uRoadRain>.01&&pool>.01&&stFootprint<.16){
+ vec2 cell=floor(w*2.1),f=fract(w*2.1)-.5;
+ float phase=fract(uWeatherTime*1.1+stHash(cell));
+ float r=length(f-vec2(stHash(cell+3.)-.5,stHash(cell-9.)-.5)*.35);
+ ripple=sin((r-phase*.72)*44.)*exp(-abs(r-phase*.72)*35.)*(1.-phase)*pool*.005;
+}
+relief+=ripple;
+`)
+      .replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
+roughnessFactor=mix(roughnessFactor,${dirt?".57":".30"},waterFilm);
+roughnessFactor=mix(roughnessFactor,.105+uRoadRain*.075,pool);
 `)
       .replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
 vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition);vec3 r1=cross(sy,normal),r2=cross(normal,sx);float det=dot(sx,r1);
 normal=normalize(max(abs(det),.000001)*normal-sign(det)*(dFdx(relief)*r1+dFdy(relief)*r2));`);
   };
-  mat.customProgramCacheKey=()=>`streetscape-v1-${surface}-${Boolean(photo)}`;
+  mat.customProgramCacheKey=()=>`streetscape-v4-weather-${surface}-${Boolean(photo)}`;
   return mat;
 }
