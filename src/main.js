@@ -19,6 +19,7 @@ import { bindPhotoViewer, openBuildingPhotos } from "./photo-album.js";
 
 const params = new URLSearchParams(location.search);
 const shot = params.get("shot");
+const demoMode = !shot && params.get("demo") === "1";
 
 const canvas = document.getElementById("view");
 const renderer = new THREE.WebGLRenderer({
@@ -357,7 +358,7 @@ function enterOverview() {
   orbit.enabled = true;
   frameOverview();
   document.getElementById("help").hidden = true;
-  document.getElementById("mode").textContent = "Walk the streets";
+  document.getElementById("mode").textContent = "Street view";
   document.getElementById("card").hidden = true;
   syncHint();
 }
@@ -366,7 +367,7 @@ function enterWalk() {
   flight = null;
   mode = "walk";
   orbit.enabled = false;
-  document.getElementById("mode").textContent = "See the whole town";
+  document.getElementById("mode").textContent = "Aerial view";
   applyWalkCamera();
   syncHint();
 }
@@ -434,7 +435,7 @@ function landAndWalk(stand, look) {
   flight = null;
   mode = "walk";
   orbit.enabled = false;
-  document.getElementById("mode").textContent = "See the whole town";
+  document.getElementById("mode").textContent = "Aerial view";
   document.getElementById("help").hidden = true;
   applyWalkCamera();
   syncHint();
@@ -575,7 +576,7 @@ function exitKey(event) {
 }
 
 window.addEventListener("keydown", (event) => {
-  if (photoViewerOpen()) return;
+  if (demoMode || photoViewerOpen() || event.target.closest?.("input, select, button, a, textarea")) return;
   if (exitKey(event) && mode === "walk" && !menuIsOpen()) {
     if (event.code !== "Escape") event.preventDefault();
     releaseToMenu();
@@ -668,15 +669,23 @@ document.querySelectorAll("#touch button").forEach((btn) => {
 // On a desktop the button is hidden and the panels are already stacked.
 const menuButton = document.getElementById("menu-btn");
 function setDrawer(open) {
+  if (open && document.getElementById("stats").classList.contains("open")) document.getElementById("stats-toggle").click();
   document.body.classList.toggle("menu-open", open);
   menuButton.setAttribute("aria-expanded", open ? "true" : "false");
-  menuButton.textContent = open ? "Close" : "Menu";
+  menuButton.textContent = open ? "Close settings" : "Settings";
 }
 menuButton.addEventListener("click", () => setDrawer(!document.body.classList.contains("menu-open")));
 canvas.addEventListener("pointerdown", () => setDrawer(false));
 document.getElementById("mode").addEventListener("click", () => setDrawer(false));
 document.getElementById("places").addEventListener("change", () => setDrawer(false));
 document.getElementById("stop").addEventListener("click", () => setDrawer(false));
+document.getElementById("controls-help").addEventListener("click", () => { setDrawer(false); showMenu(false); });
+const fullscreen = document.getElementById("fullscreen");
+fullscreen.addEventListener("click", async () => {
+  try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); }
+  catch { fullscreen.textContent = "Fullscreen unavailable"; }
+});
+document.addEventListener("fullscreenchange", () => { fullscreen.textContent = document.fullscreenElement ? "Exit fullscreen" : "Fullscreen"; });
 
 // On a phone a small year dial sits in the top right corner. It works the
 // slider's own - and + buttons, so both always show the same year stop.
@@ -695,7 +704,7 @@ function syncDial() {
 }
 dialEarlier.addEventListener("click", () => document.getElementById("year-earlier")?.click());
 dialLater.addEventListener("click", () => document.getElementById("year-later")?.click());
-new MutationObserver(syncDial).observe(document.getElementById("stats-content"), {
+new MutationObserver(syncDial).observe(document.getElementById("timeline-host"), {
   childList: true,
   characterData: true,
   attributes: true,
@@ -1278,7 +1287,7 @@ function renderStats(data, requested) {
   last.textContent = String(years[years.length - 1]);
   scale.append(first, last);
   head.append(label, readout, yearRow, scale);
-  root.appendChild(head);
+  document.getElementById("timeline-host").replaceChildren(head);
 
   const drops = {};
   for (const [id, title] of [
@@ -1315,26 +1324,11 @@ function renderStats(data, requested) {
   note.className = "town-note";
   note.hidden = true;
   head.appendChild(note);
-  const examples = document.createElement("div");
-  examples.className = "change-examples";
-  const exampleLabel = document.createElement("p");
-  exampleLabel.textContent = "Watch a historical change";
-  examples.appendChild(exampleLabel);
-  for (const [key,label] of [["construct","Build the Bushnell House"],["demolish","Cole Block demolition"],["fire","West Side School fire"]]) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "ghost";
-    button.textContent = label;
-    button.addEventListener("click", () => beginExample(key));
-    examples.appendChild(button);
-  }
-  head.appendChild(examples);
   syncYearControls = () => {
     const busy = yearBuildLock.busy;
     slider.disabled = busy;
     earlier.disabled = busy || acceptedIndex <= 0;
     later.disabled = busy || acceptedIndex >= years.length - 1;
-    for (const button of examples.querySelectorAll("button")) button.disabled = busy;
     syncDial();
   };
   selectHistoricalYear = (year,source) => {
@@ -1393,6 +1387,7 @@ function bindStats() {
   const panel = document.getElementById("stats");
   const toggle = document.getElementById("stats-toggle");
   const setOpen = (open) => {
+    if (open) setDrawer(false);
     panel.classList.toggle("open", open);
     toggle.setAttribute("aria-expanded", open ? "true" : "false");
     toggle.textContent = open ? "Hide town figures" : "Town figures";
@@ -1769,7 +1764,7 @@ async function fetchYears() {
 
 async function loadStats(yearsPromise, openingYear) {
   const data = await yearsPromise;
-  scheduleWelcome(welcomeMessage(data));
+  if (!demoMode) scheduleWelcome(welcomeMessage(data));
   renderStats(data, openingYear);
 }
 
@@ -1836,7 +1831,7 @@ async function main() {
   }
   addNorthArrow(scene);
   const quality = document.getElementById("quality");
-  quality.value = shot ? "fine" : "street";
+  quality.value = shot || demoMode ? "fine" : "street";
   quality.addEventListener("change", () => applyQuality(quality.value));
   const light=document.getElementById("daylight");
   light.addEventListener("change",()=>setLighting(light.value));
@@ -1933,9 +1928,42 @@ async function main() {
     syncHint();
   }
 
+  if (demoMode) startLiveDemo();
   window.__townReady = true;
 }
 
+function startLiveDemo() {
+  document.body.classList.add("clean", "live-demo");
+  document.getElementById("help").hidden = true;
+  const panel = document.getElementById("demo-controls");
+  panel.hidden = false;
+  const pause = document.getElementById("demo-pause");
+  const caption = document.getElementById("demo-caption");
+  const exit = document.getElementById("demo-exit");
+  let paused = false, index = 0, elapsed = 0, placed = false;
+  const stops = [
+    {year:1900, place:"hail-main"},
+    {year:1900, place:"east-400-shops"},
+    {year:1950, place:"hail-main"}
+  ];
+  pause.onclick = () => { paused = !paused; pause.textContent = paused ? "Resume tour" : "Pause tour"; };
+  const tick = () => {
+    if (paused || document.hidden || yearBuildLock.busy || !town || !selectHistoricalYear) return;
+    const stop = stops[index];
+    if (shownSliderYear !== stop.year) { selectHistoricalYear(stop.year, "demo"); return; }
+    if (!placed) {
+      const place = town.places.find(p => p.id === stop.place) || town.places.find(p => p.id === "hail-main") || town.places[0];
+      if (place) goToPlace(place);
+      caption.textContent = `Bushnell, Illinois · ${stop.year} · Live 3D`;
+      exit.href = `/?year=${stop.year}`;
+      placed = true;
+    }
+    if (++elapsed >= 9) { index = (index + 1) % stops.length; elapsed = 0; placed = false; }
+  };
+  tick();
+  window.setInterval(tick, 1000);
+  syncHint();
+}
 main().catch((error) => {
   yearBuildLock.fail();
   const status = document.getElementById("status");
@@ -1945,3 +1973,4 @@ main().catch((error) => {
 });
 
 requestAnimationFrame(frame);
+
