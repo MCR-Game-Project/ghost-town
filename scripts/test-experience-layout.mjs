@@ -1,0 +1,16 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const html = readFileSync(new URL("../index.html", import.meta.url),"utf8");
+const js = readFileSync(new URL("../src/main.js", import.meta.url),"utf8");
+const css = readFileSync(new URL("../src/style.css", import.meta.url),"utf8");
+const header = html.match(/<header id="topbar">[\s\S]*?<\/header>/)[0];
+for (const id of ["places","mode","immersive","menu-btn"]) assert(header.includes(`id="${id}"`));
+for (const id of ["places","mode","immersive","menu-btn","timeline-host","stats-toggle","stats-content","quality","daylight","weather"]) assert.equal(html.split(`id="${id}"`).length,2,id);
+assert(html.includes('<section id="timebar"'));
+assert(!html.includes('Reconstruct a photo') && !html.includes('Architectural details'));
+assert(!js.includes('Watch a historical change'));
+assert(js.includes('document.getElementById("timeline-host").replaceChildren(head)'));
+assert(js.includes('if (paused || document.hidden || yearBuildLock.busy'));
+assert(js.includes('selectHistoricalYear(stop.year, "demo")'));
+assert(css.includes('grid-template-columns:95px minmax(0,1fr)'));
+console.log("PASS single public header, bottom timeline, on-demand controls, build-locked live demo");
