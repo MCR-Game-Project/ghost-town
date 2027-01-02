@@ -7801,12 +7801,15 @@ export function buildTown(data, scene, options = {}) {
     // the city (p.30). Western endpoint at the plat edge (-1700) is an estimate (track unmapped).
     { year: 1909, name: "Hurst Street", from: -1700, to: -611 },
     // August 1909 contract: around both parks, and from the First National Bank west to the
-    // west park (p.30). The park blocks are the model's inferred park blocks.
-    { year: 1909, name: "Barnes Street", from: 121, to: 611 },
-    { year: 1909, name: "Crafford Street", from: -870, to: -390 },
-    { year: 1909, name: "Barnes Street", from: -611, to: -121 },
-    { year: 1909, name: "Hurst Street", from: -611, to: -121 },
-    { year: 1909, name: "Dean Street", from: -870, to: -390 },
+    // west park (p.30). Both parks occupy Hurst–Hail, one block beyond Crafford/Dean.
+    { year: 1909, name: "Hail Street", from: 551, to: 1031 },
+    { year: 1909, name: "Hurst Street", from: 551, to: 1031 },
+    { year: 1909, name: "Crafford Street", from: -450, to: 30 },
+    { year: 1909, name: "Rile Street", from: -450, to: 30 },
+    { year: 1909, name: "Hail Street", from: -1031, to: -551 },
+    { year: 1909, name: "Hurst Street", from: -1031, to: -121 },
+    { year: 1909, name: "Dean Street", from: -450, to: 30 },
+    { year: 1909, name: "Jackson Street", from: -450, to: 30 },
     // Districts seven and eight, let in 1910 (p.31): two blocks on Crafford Street from the
     // Methodist church (Block 73, Hurst-Barnes, already paved in 1909) south across Davis to
     // the T. P. & W. edge (estimate, stopping north of the rail ballast at -1673), and three
@@ -7821,8 +7824,8 @@ export function buildTown(data, scene, options = {}) {
     // West Main from Gridley north, contract July 1924 (p.39).
     { year: 1924, name: "West Main Street", from: 390, to: 1600 },
     // Hail and Hurst from the East Park east to the state road on Cole, ordinance Sept 1926 (p.40).
-    { year: 1926, name: "Hail Street", from: 581, to: 1871 },
-    { year: 1926, name: "Hurst Street", from: 581, to: 1871 },
+    { year: 1926, name: "Hail Street", from: 1001, to: 1871 },
+    { year: 1926, name: "Hurst Street", from: 1001, to: 1871 },
     // 1928 paving: two blocks on Rile and two on Davis Streets (p.41). Exact block endpoints are
     // not stated; placed as a connected pair meeting at Rile and Davis (Hurst-Davis on Rile,
     // East Main-Rile on Davis; estimate).
@@ -9276,6 +9279,23 @@ function makeProp(p, mats) {
     add(mats.trimDark, 0, 2, 0, 0.4, 4, 0.4);
     add(mats.metal, 0.6, 3.6, 0, 1.4, 0.25, 0.25);
     add(mats.siding.gray, 0, 0.4, 0, 1.4, 0.8, 1.4);
+  } else if (p.type === "park-fountain") {
+    // Illustrative turn-of-the-century circular stone basin, not a reconstruction
+    // of the undocumented figure. The pool and central pedestal remain low.
+    const round = (mat, rt, rb, h, y) => {
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, 32), mat);
+      mesh.position.y = y; mesh.castShadow = true; mesh.receiveShadow = true; g.add(mesh);
+    };
+    round(mats.stone, 8.2, 8.8, .55, .3);
+    round(mats.stone, 8.1, 8.1, .7, .9);
+    const water = new THREE.MeshStandardMaterial({color: 0x729996, roughness: .22, metalness: .15});
+    round(water, 7.4, 7.4, .07, 1.28);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(7.75, .45, 8, 48), mats.stone);
+    rim.rotation.x = -Math.PI / 2; rim.position.y = 1.36; g.add(rim);
+    round(mats.stone, 1.5, 2.3, 1.6, 2.1);
+    round(mats.stone, .8, 1.25, 2.4, 3.9);
+    round(mats.stone, 2.4, 1.1, .42, 5.3);
+    round(water, 2.05, 2.05, .06, 5.55);
   } else if (p.type === "bandstand") {
     add(mats.plank, 0, 2, 0, 22, 1.2, 22);
     add(mats.roof, 0, 14, 0, 26, 0.5, 26);
