@@ -4,6 +4,7 @@ import {createContactLighting} from "./contact-lighting.js";
 import { architecturalProfile } from "./architecture-profile.js";
 import { commercialProfile } from "./commercial-profile.js";
 import { correctLandmarks } from "./historic-landmarks.js";
+import { correctHistoricParks } from "./historic-parks.js";
 import * as THREE from "three";
 import { resolveStartYear } from "./start-year.js";
 import { createYearBuildLock } from "./year-build-lock.js";
@@ -1525,6 +1526,7 @@ function mountTown(builtYear, sliderYear = builtYear, source = "user") {
   if (builtYear >= 1980) applyTownPatch(data, townPatches[1980]);
   if (builtYear >= 2010) applyTownPatch(data, townPatches[2010]);
   correctLandmarks(data, sliderYear);
+  correctHistoricParks(data, sliderYear);
   // The 1960 stop still has the Mickelberry plant. It burned on 26 February 1965.
   // Years 1965 through 1969 keep only the cold room and the shed. 1970 drops those too.
   if (sliderYear >= 1965 && sliderYear < 1970) {
