@@ -4,6 +4,7 @@ import * as THREE from "three";
 import {buildTown} from "../src/town.js";
 import {architecturalProfile} from "../src/architecture-profile.js";
 import {correctLandmarks} from "../src/historic-landmarks.js";
+import {correctHistoricParks} from "../src/historic-parks.js";
 import {disposeObjects} from "../src/dispose-town.js";
 import {mirrorPlat} from "../src/orient.js";
 // Real Three geometry; canvas textures are test stand-ins, not screenshots.
@@ -107,7 +108,7 @@ const townSource=read(1880),productionYears=[1854,1860,1870,1890,1900,1905,1910,
 const townPatches=Object.fromEntries(productionYears.map(y=>[y,read(y)]));
 townPatches.rural1880=read('rural-1880');
 for(const year of [1920,1950,1970]){const patch=townPatches[year],extra=read('rural-'+year);patch.add=[...(patch.add||[]),...(extra.add||[])];patch.streets=[...(patch.streets||[]),...(extra.streets||[])];if(extra.remove?.length)patch.remove=[...(patch.remove||[]),...extra.remove];}
-const makeArea=new Function('townSource','townPatches','mirrorPlat','correctLandmarks','commercialProfile','architecturalProfile',yearCode+patchCode+';return (sliderYear)=>{const builtYear=builtTownYear(sliderYear);'+dataCode+';data.meta={...data.meta,shownYear:builtYear,sliderYear};return mirrorPlat(data);}')(townSource,townPatches,mirrorPlat,correctLandmarks,commercialProfile,architecturalProfile);
+const makeArea=new Function('townSource','townPatches','mirrorPlat','correctLandmarks','commercialProfile','architecturalProfile','correctHistoricParks',yearCode+patchCode+';return (sliderYear)=>{const builtYear=builtTownYear(sliderYear);'+dataCode+';data.meta={...data.meta,shownYear:builtYear,sliderYear};return mirrorPlat(data);}')(townSource,townPatches,mirrorPlat,correctLandmarks,commercialProfile,architecturalProfile,correctHistoricParks);
 for(const yr of [1880,1900,1931,1970]){
  const actual=makeArea(yr),dest=actual.places.filter(p=>p.id.startsWith("architecture-"));
  assert(dest.some(p=>p.id==="architecture-residential"));

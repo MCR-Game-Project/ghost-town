@@ -777,7 +777,8 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
 
   const nearPropOrTree = (x, z) => {
     for (const p of props) {
-      const r = p.type === "wagon" || p.type === "lumber" || p.type === "coal" ? 6.5 : p.type === "horse" || p.type === "hitching" || p.type === "trough" ? 4.2 : 2.2;
+      const r = p.type === "bandstand" ? 20 : p.type === "park-fountain" ? 10.5 :
+        p.type === "wagon" || p.type === "lumber" || p.type === "coal" ? 6.5 : p.type === "horse" || p.type === "hitching" || p.type === "trough" ? 4.2 : 2.2;
       if (Math.hypot(x - p.x, z - p.z) < r) return true;
     }
     for (const t of trees) {
@@ -1155,7 +1156,27 @@ export function addPeople(data, scene, year, colliders, modernPaved, trees = [])
       }
     }
 
-    for (let i = 0; i < nYard && yardSpots.length; i++) {
+    // Use part of the existing yard/park population allocation, not an extra
+    // crowd. A clear lawn stroll in each park, then conversational visitors.
+    let parkAdded = 0;
+    const parks = blocks.filter(b => b.use === "park" && b.confidence === "sourced");
+    for (const b of parks) {
+      if (parkAdded >= nYard) break;
+      const cx = (b.x0+b.x1)/2, cz = (b.z0+b.z1)/2;
+      const ax = cx+46, az = cz-64, bx = cx+46, bz = cz+64;
+      if (safePath(ax,az,bx,bz,isClear) &&
+          addActor({kind:"walk",ax,az,bx,bz,x:ax,z:cz,y:groundYAt(ax,cz),yaw:0,speed:2.1})) parkAdded++;
+    }
+    for (const b of parks) {
+      if (parkAdded >= nYard) break;
+      const x = (b.x0+b.x1)/2+76, z = (b.z0+b.z1)/2+28;
+      if (!isClear(x,z)) continue;
+      const before = actors.length;
+      fillCluster([{x,z,yaw:Math.PI/2}],Math.min(2,nYard-parkAdded));
+      parkAdded += actors.length-before;
+    }
+
+    for (let i = 0; i < nYard-parkAdded && yardSpots.length; i++) {
       const sp = yardSpots[(i * 11 + 3) % yardSpots.length];
       if (!actors.some((a) => Math.hypot(a.x - sp.x, a.z - sp.z) < 2.2)) {
         addActor({ kind: "idle", x: sp.x, z: sp.z, y: groundYAt(sp.x, sp.z), yaw: sp.yaw });
